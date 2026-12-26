@@ -63,7 +63,8 @@ describe("the promise: no quote on the page, no proof", () => {
     const sent: RippleStreamEvent[] = [];
     const found = await run(makeLinks(7), { send: (event: RippleStreamEvent) => sent.push(event) });
     expect(aiMock).toHaveBeenCalledTimes(3);
-    expect(found.links.map(({ id, status }) => [id, status])).toEqual(makeLinks(7).map(({ id }) => [id, "checking"]));
+    expect(found.links.map(({ id, status, score }) => [id, status, score])).toEqual(makeLinks(7).map(({ id }) => [id, "limited", 55]));
+    expect(found.links[0].scoreParts).toEqual({ source: 5, recency: 25, independence: 10, directness: 15 });
     found.links.forEach((link, n) => expect(link.evidence).toMatchObject([{ quote: fact(n), stance: "supports" }]));
     expect(found.quotes).toEqual({ suggested: 7, kept: 7, notOnPage: 0, unknown: 0, offTopic: 0, extra: 0 });
     const known = new Set<string>();
@@ -162,6 +163,37 @@ describe("pages", () => {
   });
 });
 
+it("lowers a score when a later link shows that two sources are copies", async () => {
+  const [one, two] = [fact("one"), fact("two")];
+  searchMock.mockImplementation(async ({ query }) =>
+    query === "l-0" ? [result("https://a.in/1", one), result("https://b.in/1", two)]
+      : query === "l-3" ? [result("https://c.in/1", one)] : []);
+  extractMock.mockImplementation(async (url) => ({
+    url, title: "", text: `${filler} ${url.includes("b.in") ? "" : one} ${url.includes("a.in") ? "" : two}` }));
+  aiMock.mockImplementation(async ({ input }) => {
+    const { claims, pages } = input as Input;
+    if (claims[0].claim.includes("route 3")) await pause(30);
+    return { quotes: pages.flatMap((page) => [one, two].filter((text) => page.text.includes(text)).map((text) => quote("claim1", page.id, text))) } as never;
+  });
+  const sent: RippleStreamEvent[] = [];
+  const found = await run(makeLinks(4), { send: (event: RippleStreamEvent) => sent.push(event) });
+  const scores = sent.flatMap((event) => (event.type === "link" && event.link.id === "l-0" ? [event.link.scoreParts?.independence] : []));
+  expect(scores).toEqual([18, 10]);
+  expect(found.links[0].scoreParts?.independence).toBe(10);
+  expect(new Set(found.sources.map(({ originId }) => originId)).size).toBe(1);
+});
+
+it("counts one agency story on two sites once, even when it is edited", async () => {
+  const story = "Freight costs on every route rose sharply because tanker traffic through the strait slowed, port officials said.";
+  const edited = "Port officials said freight costs on every route rose sharply as tanker traffic through the strait slowed.";
+  searchMock.mockResolvedValue([result("https://a.in/1", story), result("https://b.in/1", edited)]);
+  extractMock.mockImplementation(async (url) => ({ url, title: "", text: `${filler} ${url.includes("a.in") ? story : edited}` }));
+  suggests(({ pages }) => pages.map((page) => quote("claim1", page.id, page.text.includes(story) ? story : edited)));
+  const [link] = (await run(makeLinks(1))).links;
+  expect(link.evidence).toHaveLength(2);
+  expect(link.scoreParts?.independence).toBe(10);
+});
+
 describe("when things fail", () => {
   it("finishes the other links when one search fails", async () => {
     const usual = searchMock.getMockImplementation()!;
@@ -170,7 +202,7 @@ describe("when things fail", () => {
       return usual(input);
     });
     const found = await run(makeLinks(4));
-    expect(found.links.map(({ status }) => status)).toEqual(["checking", "unproven", "checking", "checking"]);
+    expect(found.links.map(({ status }) => status)).toEqual(["limited", "unproven", "limited", "limited"]);
     expect(found.notices).toEqual([{ id: "notice-search", message: "The search failed for 1 link, so no evidence could be found there." }]);
   });
 

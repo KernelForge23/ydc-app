@@ -47,3 +47,24 @@ function isWhole(text: string, start: number, end: number): boolean {
   if (/\d/.test(last) && /^(?:[.,]\d|%)/.test(after)) return false;
   return true;
 }
+
+const FEWEST_SHARED_WORDS = 8;
+const COPY_SHARE = 0.6;
+
+/**
+ * True when two quotes are the same words lightly edited, as when two sites run one
+ * agency story. Quotes about different numbers are different facts, not copies.
+ */
+export function isNearCopy(a: string, b: string): boolean {
+  const [numbersA, numbersB] = [numbersIn(a), numbersIn(b)];
+  if (numbersA.size > 0 && numbersB.size > 0 && numbersA.isDisjointFrom(numbersB)) return false;
+  const [wordsA, wordsB] = [wordsIn(a), wordsIn(b)];
+  const shared = wordsA.intersection(wordsB).size;
+  return shared >= FEWEST_SHARED_WORDS && shared / Math.min(wordsA.size, wordsB.size) >= COPY_SHARE;
+}
+
+const numbersIn = (text: string) => new Set(text.match(/\d+(?:[.,]\d+)*/g) ?? []);
+
+/** The first letters of each longer word, so that "plastic" and "plastics" match. */
+const wordsIn = (text: string) =>
+  new Set((text.toLowerCase().match(/[\p{L}\p{M}]{3,}/gu) ?? []).map((word) => word.slice(0, 5)));

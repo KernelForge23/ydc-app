@@ -30,7 +30,10 @@ it.concurrent("finds evidence for the bakery map", async () => {
   console.log(
     [
       ...found.links.flatMap((link) => [
-        `\n${link.status === "unproven" ? "UNPROVEN" : "HAS PROOF"}  ${link.claim}`,
+        `\n${link.status.toUpperCase()}${link.score === null ? "" : ` ${link.score}`}  ${link.claim}`,
+        ...(link.scoreParts
+          ? [`  best source ${link.scoreParts.source} + newest ${link.scoreParts.recency} + independent sources ${link.scoreParts.independence} + directness ${link.scoreParts.directness} = ${link.score}`]
+          : []),
         ...link.evidence.flatMap(({ sourceId, quote, stance, directness }) => {
           const { publisher, tier, publishedAt, url } = source.get(sourceId)!;
           return [`  ${stance === "supports" ? "FOR    " : "AGAINST"} (${directness}) "${quote}"`, `          ${publisher}, ${tier}, ${publishedAt ?? "no date"}: ${url}`];
@@ -42,6 +45,10 @@ it.concurrent("finds evidence for the bakery map", async () => {
     ].join("\n"),
   );
   expect(found.links.some(({ evidence }) => evidence.length > 0)).toBe(true);
+  for (const { status, score, scoreParts } of found.links) {
+    expect(status).not.toBe("checking");
+    expect(score).toBe(scoreParts && Object.values(scoreParts).reduce((sum, points) => sum + points, 0));
+  }
 });
 
 it.concurrent("finds every quote of the bakery sample on its page", async () => {

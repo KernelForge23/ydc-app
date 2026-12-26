@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanText, quoteIsOnPage } from "./quote-check";
+import { cleanText, isNearCopy, quoteIsOnPage } from "./quote-check";
 
 const page =
   "Intro.\n\nThe [Basic Customs Duty](https://x.in/a) on **crude palm oil** has been\nreduced from 10 per cent to 5 per cent \u2013 the \u201Cbiggest\u201D cut this year. Freight rose 15 per cent in one single month across the Gulf.";
@@ -61,4 +61,25 @@ it("is strict about capitals, letters and order", () => {
 
 it("cleans both texts the same way", () => {
   expect(cleanText("a\u00A0b\u200B **c** ![alt text](http://i.in/x.png) | `d` \\_e\\_ \uFEFF")).toBe("a b c d e");
+});
+
+describe("nearly identical quotes", () => {
+  // Real pairs that two sites ran in our live tests.
+  it.each([
+    ["He added that rising crude prices are pushing up not just oil procurement costs but also packaging expenses, lamination, plastics, and paper, all of which form a significant share of what FMCG companies spend.",
+      "Rising crude prices affect not just oil procurement but also lamination, plastic and paper-based packaging materials, all of which form a significant part of FMCG costs,"],
+    ["Biscuits, namkeen, frozen foods, instant meals and bakery products are all becoming more expensive as manufacturers absorb rising input costs and eventually pass them on.",
+      "This ripple effect is now becoming visible across FMCG shelves too. Biscuits, namkeen, frozen foods, instant meals and even bakery products are becoming costlier as manufacturers battle rising input costs."],
+  ])("are copies: %s", (a, b) => {
+    expect(isNearCopy(a, b)).toBe(true);
+    expect(isNearCopy(b, a)).toBe(true);
+  });
+
+  it.each([
+    ["Higher freight, insurance costs, rupee depreciation, and oil-exporting countries diverting cooking oils for biofuel have impacted the landed cost,",
+      "Shipping routes have been affected and insurance costs for cargo have risen, pushing up landed prices."],
+    ["Average prices of imported palm oil in Mumbai rose by 5 per cent during the last month, traders said.",
+      "Average prices of imported palm oil in Mumbai rose by 9 per cent during the last month, traders said."],
+    ["Oil prices rose sharply in India.", "Oil prices rose sharply in India."],
+  ])("are not copies: %s", (a, b) => expect(isNearCopy(a, b)).toBe(false));
 });

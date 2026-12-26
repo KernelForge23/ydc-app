@@ -16,12 +16,12 @@ const SITES: Record<Exclude<Tier, "other">, string[]> = {
     "financialexpress.com", "indianexpress.com", "hindustantimes.com", "ndtv.com",
     "ndtvprofit.com", "moneycontrol.com", "aninews.in", "ptinews.com", "reuters.com",
     "apnews.com", "bloomberg.com", "bbc.com", "bbc.co.uk", "ft.com", "cnbc.com",
-    "aljazeera.com", "theguardian.com",
+    "aljazeera.com", "theguardian.com", "businesstoday.in", "fortuneindia.com",
   ],
   trade: [
     "commodity-board.com", "globaloilsandfats.com", "hellenicshippingnews.com",
     "freightwaves.com", "lloydslist.com", "argusmedia.com", "spglobal.com",
-    "bakeryandsnacks.com", "foodnavigator.com",
+    "bakeryandsnacks.com", "foodnavigator.com", "marinelog.com",
   ],
 };
 
@@ -51,6 +51,8 @@ const PUBLISHERS: Record<string, string> = {
   "cnbc.com": "CNBC",
   "aljazeera.com": "Al Jazeera",
   "theguardian.com": "The Guardian",
+  "businesstoday.in": "Business Today",
+  "fortuneindia.com": "Fortune India",
   "commodity-board.com": "CMB News",
   "hellenicshippingnews.com": "Hellenic Shipping News",
   "freightwaves.com": "FreightWaves",
@@ -59,6 +61,7 @@ const PUBLISHERS: Record<string, string> = {
   "spglobal.com": "S&P Global",
   "bakeryandsnacks.com": "BakeryAndSnacks",
   "foodnavigator.com": "FoodNavigator",
+  "marinelog.com": "Marine Log",
 };
 
 /** True for the site itself and its subdomains, but not for look-alike names. */

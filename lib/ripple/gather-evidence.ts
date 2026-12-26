@@ -5,7 +5,8 @@ import { limiter } from "../you/map-limit";
 import { search, type SearchResult } from "../you/search";
 import { choosePageText, type PageText } from "./page-text";
 import type { ProposedMap } from "./propose-links";
-import { cleanText, quoteIsOnPage } from "./quote-check";
+import { cleanText, isNearCopy, quoteIsOnPage } from "./quote-check";
+import { scoreLink } from "./score";
 import { markCopies, plainTitle, toSource } from "./sources";
 import type { Evidence, Notice, RippleLink, RippleStreamEvent, Source } from "./types";
 
@@ -70,6 +71,7 @@ export interface EvidenceFound {
 
 export interface GatherOptions {
   signal?: AbortSignal;
+  /** When the run started. Scores count the age of a source from this day. */
   now?: Date;
   /** Gets each source, then the links that use it, as soon as they are ready. */
   send?: (event: RippleStreamEvent) => void;
@@ -87,6 +89,10 @@ export async function gatherEvidence(
   const quotes: QuoteCount = { suggested: 0, kept: 0, notOnPage: 0, unknown: 0, offTopic: 0, extra: 0 };
   const failed = { search: 0, reading: 0 };
   const used = sourceBook(send);
+  const withScore = (link: RippleLink): RippleLink => ({
+    ...link,
+    ...scoreLink(link.evidence, used.all(), now.toISOString()),
+  });
   const oneOfFew = limiter(LINKS_AT_ONCE);
   const readPage = pageReader(signal);
 
@@ -122,17 +128,19 @@ export async function gatherEvidence(
       const evidence = checkQuotes(suggested, group, topics, found, quotes);
       return group.map((link, index): RippleLink => {
         for (const { sourceId, quote } of evidence[index]) used.add(found.get(sourceId)!.source, quote);
-        const hasProof = evidence[index].some(({ stance }) => stance === "supports");
-        const result: RippleLink = {
-          ...link,
-          status: hasProof ? "checking" : "unproven",
-          evidence: evidence[index],
-        };
+        const result = withScore({ ...link, evidence: evidence[index] });
         send({ type: "link", link: result });
         return result;
       });
     }),
   );
+
+  // A later link can show that two sources are copies of one story, which lowers a score.
+  const scored = finished.flat().map((link) => {
+    const latest = withScore(link);
+    if (latest.score !== link.score) send({ type: "link", link: latest });
+    return latest;
+  });
 
   const notices: Notice[] = [];
   if (failed.search > 0) {
@@ -142,7 +150,7 @@ export async function gatherEvidence(
     notices.push({ id: "notice-reading", message: `The pages could not be checked for ${count(failed.reading)}, so no evidence is shown there.` });
   }
   for (const notice of notices) send({ type: "notice", notice });
-  return { links: finished.flat(), sources: used.all(), notices, quotes };
+  return { links: scored, sources: used.all(), notices, quotes };
 }
 
 const count = (links: number) => (links === 1 ? "1 link" : `${links} links`);
@@ -302,17 +310,24 @@ const topicWords = (text: string) =>
 
 /**
  * Keeps the sources in use. Sources share an originId, and so count once, when they have
- * the same publisher, the same title or the same quote.
+ * the same publisher, the same title or nearly the same quote.
  */
 function sourceBook(send: (event: RippleStreamEvent) => void) {
   const sources = new Map<string, Source>();
   const originOf = new Map<string, string>();
+  const quotes = new Set<string>();
 
   return {
     all: () => [...sources.values()],
     add(source: Source, quote: string) {
       const title = plainTitle(source);
-      const names = [`publisher ${source.publisher}`, `quote ${quote}`, ...(title ? [`title ${title}`] : [])];
+      quotes.add(quote);
+      const copies = [...quotes].filter((other) => other === quote || isNearCopy(other, quote));
+      const names = [
+        `publisher ${source.publisher}`,
+        ...copies.map((copy) => `quote ${copy}`),
+        ...(title ? [`title ${title}`] : []),
+      ];
       const known = [...new Set(names.flatMap((name) => originOf.get(name) ?? []))];
       const originId = known[0] ?? source.originId;
       for (const [name, origin] of originOf) if (known.includes(origin)) originOf.set(name, originId);

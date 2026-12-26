@@ -37,6 +37,9 @@ it.each([
   ["https://www.ndtvprofit.com/x", "news", "NDTV Profit"],
   ["https://www.eia.gov/x", "official", "eia.gov"],
   ["https://www.freightwaves.com/x", "trade", "FreightWaves"],
+  ["https://www.businesstoday.in/x", "news", "Business Today"],
+  ["https://www.fortuneindia.com/x", "news", "Fortune India"],
+  ["https://www.marinelog.com/x", "trade", "Marine Log"],
   ["https://blog.example.org/x", "other", "blog.example.org"],
 ])("sorts %s as %s from %s", (url, tier, publisher) => {
   expect(tierOf(url)).toBe(tier);
