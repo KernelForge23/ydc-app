@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { EventForm } from "@/components/event-form";
+import { EvidencePanel } from "@/components/evidence-panel";
 import { RippleMap } from "@/components/ripple-map";
-import { StatusLabel } from "@/components/status-label";
 import { useRippleRun } from "@/lib/client/use-ripple-run";
 import type { RippleRequest } from "@/lib/ripple/types";
 
@@ -154,49 +154,24 @@ export default function Home() {
               </p>
             ) : null}
 
-            <div className="grid grid-cols-1 gap-4 min-[1264px]:grid-cols-[minmax(0,1fr)_336px]">
-              <RippleMap
-                nodes={run?.nodes ?? []}
-                links={run?.links ?? []}
-                selectedLinkId={activeLinkId}
-                onSelectLink={handleSelectLink}
-              />
+            <div className="grid grid-cols-1 gap-4 min-[1264px]:grid-cols-[minmax(0,1fr)_336px] min-[1264px]:items-start">
+              <div className="min-w-0 min-[1264px]:sticky min-[1264px]:top-6">
+                <RippleMap
+                  nodes={run?.nodes ?? []}
+                  links={run?.links ?? []}
+                  selectedLinkId={activeLinkId}
+                  onSelectLink={handleSelectLink}
+                />
+              </div>
 
-              <aside
-                aria-label="Selected link preview"
-                className="flex flex-col gap-4 rounded-lg border border-line bg-card p-6"
-              >
-                {activeLink ? (
-                  <>
-                    <div className="flex flex-col gap-2">
-                      <h2 className="text-[18px] font-semibold leading-7 text-ink">
-                        {activeFromLabel} → {activeToLabel}
-                      </h2>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <StatusLabel status={activeLink.status} />
-                        {activeLink.score !== null &&
-                        activeLink.status !== "checking" &&
-                        activeLink.status !== "unproven" ? (
-                          <span className="text-[14px] font-semibold text-ink">
-                            {activeLink.score} / 100
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-                    <p className="text-[16px] leading-6 text-ink">
-                      {activeLink.claim}
-                    </p>
-                    <p className="text-[14px] leading-5 text-quiet">
-                      Full quotes, sources, and score breakdown open here in
-                      Phase B5.
-                    </p>
-                  </>
-                ) : (
-                  <p className="text-[16px] leading-6 text-quiet">
-                    Select any link to see its evidence.
-                  </p>
-                )}
-              </aside>
+              <EvidencePanel
+                link={activeLink}
+                fromLabel={activeFromLabel}
+                toLabel={activeToLabel}
+                sources={run?.sources ?? []}
+                runStartedAt={run?.startedAt}
+                isDone={phase === "done"}
+              />
             </div>
 
             {run && run.actions.length > 0 ? (
