@@ -5,6 +5,7 @@ import {
   StatusLabel,
 } from "@/components/status-label";
 import { DevMapPreview } from "./dev-map-preview";
+import { DevStatesPreview } from "./dev-states-preview";
 
 export default function DevPreviewPage() {
   if (process.env.NODE_ENV === "production") {
@@ -77,6 +78,7 @@ export default function DevPreviewPage() {
         </section>
 
         <DevMapPreview />
+        <DevStatesPreview />
       </main>
     </div>
   );
