@@ -35,6 +35,23 @@ export function choosePageText(
   return { excerpt: around(pieces.join(GAP), [], maxLength), passages: pieces };
 }
 
+/**
+ * The full page, or null when it is missing, very short or an error page. The hints only
+ * help to choose the excerpt. They are never trusted as the words of the page.
+ */
+export function chooseFullPage(
+  page: ExtractedPage | null,
+  hints: string[],
+  maxLength: number,
+): PageText | null {
+  const text = cleanText(page?.text ?? "");
+  if (text.length < SHORTEST_PAGE || looksLikeError(page?.title ?? "", text)) return null;
+  const found = hints
+    .flatMap(sentences)
+    .filter((piece) => piece.length >= MIN_QUOTE && text.includes(piece));
+  return { excerpt: around(text, found, maxLength), passages: [text] };
+}
+
 /** Splits at the end of a sentence, even where Search left out the space after it. */
 const sentences = (highlight: string): string[] =>
   highlight

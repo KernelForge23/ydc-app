@@ -1,15 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { AiError } from "../ai/gemini";
 import { YouError } from "../you/http";
+import { addOpposing, challengeLinks } from "./challenge";
 import { findEvent, StopRun } from "./find-event";
 import { gatherEvidence } from "./gather-evidence";
 import { proposeLinks } from "./propose-links";
 import { streamEventSchema } from "./schema";
-import type { RippleLink, RippleRequest, RippleStreamEvent } from "./types";
+import type { RippleLink, RippleRequest, RippleStreamEvent, Source } from "./types";
 
 const TIME_LIMIT_MS = 110_000;
 
-const steps = { findEvent, proposeLinks, gatherEvidence };
+const steps = { findEvent, proposeLinks, gatherEvidence, challengeLinks };
 export type EngineSteps = typeof steps;
 
 export interface EngineOptions {
@@ -32,9 +33,11 @@ export async function runEngine(
   { emit, signal, now = new Date(), timeLimitMs = TIME_LIMIT_MS, deps = steps }: EngineOptions,
 ): Promise<void> {
   const links = new Map<string, RippleLink>();
+  const sources = new Map<string, Source>();
   const stop = new AbortController();
   let isWorking = true;
   let isOutOfTime = false;
+  let isChallenged = false;
 
   const send = (event: RippleStreamEvent) => {
     if (signal?.aborted) return;
@@ -43,6 +46,7 @@ export async function runEngine(
       return;
     }
     if (event.type === "link") links.set(event.link.id, event.link);
+    if (event.type === "source") sources.set(event.source.id, event.source);
     emit(event);
   };
   /** For the steps, which may still be busy for a moment after the run has ended. */
@@ -63,7 +67,19 @@ export async function runEngine(
     for (const node of map.nodes) sendWork({ type: "node", node });
     for (const link of map.links) sendWork({ type: "link", link });
 
-    await deps.gatherEvidence(map, { ...options, send: sendWork });
+    // The sceptic starts at once, but its results wait until each link has its own label.
+    const [challenge] = await Promise.all([
+      deps.challengeLinks(map, request, options).catch((error: unknown) => {
+        if (!stop.signal.aborted) logFailure("opposing evidence", error);
+        return null;
+      }),
+      deps.gatherEvidence(map, { ...options, send: sendWork }),
+    ]);
+    if (!challenge || !isWorking) return;
+    const changed = addOpposing(challenge, [...links.values()], [...sources.values()], now);
+    for (const source of changed.sources) sendWork({ type: "source", source });
+    for (const link of changed.links) sendWork({ type: "link", link });
+    isChallenged = true;
   }
 
   const leave = () => stop.abort();
@@ -99,6 +115,9 @@ export async function runEngine(
       const count = unfinished.length === 1 ? "1 link" : `${unfinished.length} links`;
       send({ type: "notice", notice: { id: "notice-time", message: `We ran out of time on ${count}.` } });
     }
+    if (!isChallenged) {
+      send({ type: "notice", notice: { id: "notice-opposing", message: "We couldn't look for opposing evidence on this run." } });
+    }
     send({ type: "done" });
   }
 }
@@ -112,9 +131,17 @@ const whenStopped = (signal: AbortSignal): Promise<never> =>
 function explain(error: unknown, isOutOfTime: boolean): string {
   if (error instanceof StopRun) return error.message;
   if (isOutOfTime) return "This took too long, so we stopped. Please try again.";
-  const isOurs = error instanceof YouError || error instanceof AiError;
-  console.error(`Ripple run failed: ${isOurs ? error.message : error instanceof Error ? error.name : "unknown"}`);
-  return isOurs
+  logFailure("run", error);
+  return isOurError(error)
     ? "A service we rely on is not answering. Please try again in a minute, or open the saved example."
     : "Something went wrong on our side. Please try again, or open the saved example.";
+}
+
+const isOurError = (error: unknown): error is Error =>
+  error instanceof YouError || error instanceof AiError;
+
+/** Our own errors are safe to log. Of any other, only the name is. */
+function logFailure(step: string, error: unknown): void {
+  const reason = isOurError(error) ? error.message : error instanceof Error ? error.name : "unknown";
+  console.error(`Ripple ${step} failed: ${reason}`);
 }

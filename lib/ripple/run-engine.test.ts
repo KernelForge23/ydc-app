@@ -25,6 +25,7 @@ const fakes = (changes: Partial<EngineSteps> = {}): EngineSteps => ({
     for (const link of links) send?.({ type: "link", link });
     return { links, sources, notices: [], quotes: {} } as never;
   },
+  challengeLinks: async () => ({ opposing: new Map(), sources: [], quotes: {} }) as never,
   ...changes,
 });
 
@@ -112,6 +113,43 @@ describe("when something fails", () => {
   });
 });
 
+describe("opposing evidence", () => {
+  const against = { ...sources[0], id: "s-against", url: "https://pib.gov.in/duty", publishedAt: "2026-09-24", originId: "s-against" };
+  const supported = links.find(({ status }) => status === "supported")!;
+  const quote = { sourceId: against.id, quote: "The duty on crude edible oils has been cut to zero.", stance: "contradicts", directness: "implies" } as const;
+  const challenge = { opposing: new Map([[supported.id, [quote]]]), sources: [against], quotes: {} } as never;
+  const slow = <T,>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), 15));
+  const NOTICE = "We couldn't look for opposing evidence on this run.";
+
+  it.each(["before", "after"])("disputes a link when it is found %s the link's own evidence", async (when) => {
+    const usual = fakes().gatherEvidence;
+    const events = await run(fakes(when === "before"
+      ? { challengeLinks: async () => challenge, gatherEvidence: async (map, options) => { await slow(null); return usual(map, options); } }
+      : { challengeLinks: () => slow(challenge) }));
+    const seen = events.flatMap((event) => (event.type === "link" && event.link.id === supported.id ? [event.link] : []));
+    expect(seen.map(({ status }) => status)).toEqual(["checking", "supported", "disputed"]);
+    expect(seen[2]).toEqual({ ...supported, status: "disputed", evidence: [...supported.evidence, quote] });
+    expect(events.findIndex((event) => event.type === "source" && event.source.id === against.id))
+      .toBeLessThan(events.findIndex((event) => event.type === "link" && event.link.status === "disputed" && event.link.id === supported.id));
+    expect(types(events)).not.toContain("notice");
+    expect(types(events).at(-1)).toBe("done");
+  });
+
+  it("keeps every label and says so when the search fails", async () => {
+    const events = await run(fakes({ challengeLinks: async () => { throw new AiError("timeout"); } }));
+    expect(types(events).slice(-2)).toEqual(["notice", "done"]);
+    expect(events.at(-2)).toMatchObject({ notice: { message: NOTICE } });
+    expect([...lastLinks(events).values()]).toEqual(links);
+  });
+
+  it("says so when the time limit ends the search, and leaves finished links alone", async () => {
+    const events = await run(fakes({ challengeLinks: never }), { timeLimitMs: 30 });
+    expect(types(events).slice(-2)).toEqual(["notice", "done"]);
+    expect(events.filter(({ type }) => type === "notice")).toMatchObject([{ notice: { message: NOTICE } }]);
+    expect([...lastLinks(events).values()]).toEqual(links);
+  });
+});
+
 describe("the time limit", () => {
   it("ends with what it has, marks the rest unproven and says so", async () => {
     let wasStopped = false;
@@ -129,8 +167,8 @@ describe("the time limit", () => {
     await tick();
     expect(wasStopped).toBe(true);
     expect(events).toHaveLength(atEnd);
-    expect(types(events).slice(-2)).toEqual(["notice", "done"]);
-    expect(events.at(-2)).toMatchObject({ notice: { message: `We ran out of time on ${links.length - 1} links.` } });
+    expect(types(events).slice(-3)).toEqual(["notice", "notice", "done"]);
+    expect(events.at(-3)).toMatchObject({ notice: { message: `We ran out of time on ${links.length - 1} links.` } });
     expect(endings(events)).toHaveLength(1);
     const final = [...lastLinks(events).values()];
     expect(final[0]).toEqual(links[0]);

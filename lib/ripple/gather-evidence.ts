@@ -17,16 +17,19 @@ const PAGES_PER_LINK = 3;
 const QUOTES_PER_LINK = 4;
 const PAGE_LENGTH = 6_000;
 
+/** For every prompt that picks quotes. */
+export const COPYING_RULES = `- Copy each quote exactly, character for character, from one passage. Do not fix,
+  shorten, join or translate it. Do not use "...".
+- "[...]" marks a gap between passages. A quote never crosses it.
+- A quote is one complete statement of 30 to 300 characters.
+- Give the id of the claim and the id of the page the quote is from.`;
+
 const SYSTEM = `You are a careful fact checker. You receive up to ${LINKS_PER_CALL} claims, each about one cause and
 one effect, and passages from web pages.
 For each claim, look through every page and pick the best quote from each page that has one
 bearing directly on the claim, up to ${QUOTES_PER_LINK} quotes. Judge each claim on its own.
 Rules:
-- Copy each quote exactly, character for character, from one passage. Do not fix,
-  shorten, join or translate it. Do not use "...".
-- "[...]" marks a gap between passages. A quote never crosses it.
-- A quote is one complete statement of 30 to 300 characters.
-- Give the id of the claim and the id of the page the quote is from.
+${COPYING_RULES}
 - stance "supports": the quote makes this cause and effect more believable, for the same
   product and place.
 - stance "contradicts": the quote reports something that makes the claim less likely to be
@@ -62,6 +65,10 @@ export interface QuoteCount {
   extra: number;
 }
 
+export const noQuotes = (): QuoteCount => ({
+  suggested: 0, kept: 0, notOnPage: 0, unknown: 0, offTopic: 0, extra: 0,
+});
+
 export interface EvidenceFound {
   links: RippleLink[];
   /** Only the sources that a kept quote names. */
@@ -78,7 +85,7 @@ export interface GatherOptions {
   send?: (event: RippleStreamEvent) => void;
 }
 
-interface Page extends PageText {
+export interface Page extends PageText {
   source: Source;
 }
 
@@ -87,7 +94,7 @@ export async function gatherEvidence(
   { links, queries }: Pick<ProposedMap, "links" | "queries">,
   { signal, now = new Date(), send = () => {} }: GatherOptions = {},
 ): Promise<EvidenceFound> {
-  const quotes: QuoteCount = { suggested: 0, kept: 0, notOnPage: 0, unknown: 0, offTopic: 0, extra: 0 };
+  const quotes = noQuotes();
   const failed = { search: 0, reading: 0 };
   const used = sourceBook(send);
   const withScore = (link: RippleLink): RippleLink => ({
@@ -114,10 +121,10 @@ export async function gatherEvidence(
     groups.map(async (start) => {
       const group = links.slice(start, start + LINKS_PER_CALL);
       const found = joinPages(await Promise.all(pages.slice(start, start + LINKS_PER_CALL)));
-      let suggested: Suggested[] = [];
+      let evidence: Evidence[][] = group.map(() => []);
       if (found.size > 0) {
         try {
-          suggested = await pickQuotes(group, found, signal);
+          evidence = await findQuotes(group, queries, found, quotes, signal);
         } catch (error) {
           if (signal?.aborted) throw error;
           failed.reading += group.length;
@@ -125,8 +132,6 @@ export async function gatherEvidence(
       }
       if (signal?.aborted) throw signal.reason;
 
-      const topics = group.map(({ id, claim }) => topicWords(`${claim} ${queries.get(id) ?? ""}`));
-      const evidence = checkQuotes(suggested, group, topics, found, quotes);
       return group.map((link, index): RippleLink => {
         for (const { sourceId, quote } of evidence[index]) used.add(found.get(sourceId)!.source, quote);
         const result = withScore({ ...link, evidence: evidence[index] });
@@ -233,7 +238,28 @@ function joinPages(lists: Page[][]): Map<string, Page> {
   return pages;
 }
 
+export interface QuoteTask {
+  system: string;
+  /** The ids of the pages to check for each link, in the order of the links. Default: all. */
+  pagesToCheck?: string[][];
+}
+
+/** Quotes for and against each link, in the order of the links. Each one passed the check. */
+export async function findQuotes(
+  links: RippleLink[],
+  queries: Map<string, string>,
+  pages: Map<string, Page>,
+  counts: QuoteCount,
+  signal: AbortSignal | undefined,
+  task: QuoteTask = { system: SYSTEM },
+): Promise<Evidence[][]> {
+  const suggested = await pickQuotes(task, links, pages, signal);
+  const topics = links.map(({ id, claim }) => topicWords(`${claim} ${queries.get(id) ?? ""}`));
+  return checkQuotes(suggested, links, topics, pages, counts);
+}
+
 async function pickQuotes(
+  { system, pagesToCheck }: QuoteTask,
   links: RippleLink[],
   pages: Map<string, Page>,
   signal: AbortSignal | undefined,
@@ -241,9 +267,13 @@ async function pickQuotes(
   // Short ids, because a model can miscopy a long one.
   const ids = [...pages.keys()];
   const { quotes } = await generate({
-    system: SYSTEM,
+    system,
     input: {
-      claims: links.map(({ claim }, index) => ({ id: `claim${index + 1}`, claim })),
+      claims: links.map(({ claim }, index) => ({
+        id: `claim${index + 1}`,
+        claim,
+        pages: pagesToCheck?.[index].map((id) => `page${ids.indexOf(id) + 1}`),
+      })),
       pages: [...pages.values()].map(({ source, excerpt }, index) => ({
         id: `page${index + 1}`,
         publisher: source.publisher,

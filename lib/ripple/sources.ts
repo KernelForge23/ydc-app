@@ -67,7 +67,8 @@ const PUBLISHERS: Record<string, string> = {
 /** True for the site itself and its subdomains, but not for look-alike names. */
 const belongsTo = (host: string, site: string) => host === site || host.endsWith(`.${site}`);
 
-const hostOf = (url: string) =>
+/** The site of a page, for comparing: no "www." and no capitals. */
+export const hostOf = (url: string) =>
   new URL(url).hostname.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
 
 export function tierOf(url: string): Tier {
