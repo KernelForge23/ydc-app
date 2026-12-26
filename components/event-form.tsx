@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { bakerySample } from "@/data/bakery-sample";
+import { BAKERY_EXAMPLE_REQUEST } from "@/lib/client/bakery-example";
 import {
   MAX_INPUT_LENGTH,
   MAX_PURCHASES,
@@ -184,10 +184,10 @@ export function EventForm({
   function handleUseBakeryExample() {
     if (disabled) return;
     submittedRef.current = false;
-    setEvent(bakerySample.request.event);
-    setBusinessType(bakerySample.request.businessType);
-    setCity(bakerySample.request.city);
-    setPurchases([...bakerySample.request.purchases]);
+    setEvent(BAKERY_EXAMPLE_REQUEST.event);
+    setBusinessType(BAKERY_EXAMPLE_REQUEST.businessType);
+    setCity(BAKERY_EXAMPLE_REQUEST.city);
+    setPurchases([...BAKERY_EXAMPLE_REQUEST.purchases]);
     setPurchaseDraft("");
     setErrors({});
     setPurchaseNotice(null);

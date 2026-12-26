@@ -1,0 +1,467 @@
+{
+  "id": "run-a7e59c8f-f240-4da4-9d39-4637df9f9c94",
+  "mode": "saved",
+  "startedAt": "2026-12-26T15:54:17.321Z",
+  "request": {
+    "event": "Shipping disruption in the Strait of Hormuz",
+    "businessType": "Bakery",
+    "city": "Pune",
+    "purchases": [
+      "Edible oil and fat",
+      "Flour",
+      "Butter",
+      "Sugar",
+      "Packaging"
+    ]
+  },
+  "summary": "Commercial shipping through the Strait of Hormuz remains well below pre-war levels amid ongoing attacks and security concerns, with oil prices holding near $90 a barrel, according to a report from December 25, 2026.",
+  "summarySourceIds": [
+    "s-3375e653da"
+  ],
+  "nodes": [
+    {
+      "id": "n-event",
+      "kind": "event",
+      "label": "Shipping disruption in the Strait of Hormuz",
+      "level": 0,
+      "direction": "unclear"
+    },
+    {
+      "id": "n-e1",
+      "kind": "effect",
+      "label": "Higher shipping freight rates",
+      "level": 1,
+      "direction": "up"
+    },
+    {
+      "id": "n-e2",
+      "kind": "effect",
+      "label": "Elevated crude oil prices",
+      "level": 1,
+      "direction": "up"
+    },
+    {
+      "id": "n-m1",
+      "kind": "effect",
+      "label": "Import transport costs",
+      "level": 2,
+      "direction": "up"
+    },
+    {
+      "id": "n-m2",
+      "kind": "effect",
+      "label": "Global edible oil transport expenses",
+      "level": 2,
+      "direction": "up"
+    },
+    {
+      "id": "n-i1",
+      "kind": "impact",
+      "label": "Your edible oil and fat costs",
+      "level": 3,
+      "direction": "up"
+    },
+    {
+      "id": "n-i2",
+      "kind": "impact",
+      "label": "Your packaging costs",
+      "level": 3,
+      "direction": "up"
+    }
+  ],
+  "links": [
+    {
+      "id": "l-event-e1",
+      "from": "n-event",
+      "to": "n-e1",
+      "claim": "Shipping disruptions may increase global maritime freight rates.",
+      "status": "limited",
+      "score": 55,
+      "scoreParts": {
+        "source": 5,
+        "recency": 25,
+        "independence": 10,
+        "directness": 15
+      },
+      "evidence": [
+        {
+          "sourceId": "s-fdf594da45",
+          "quote": "Disruptions to maritime traffic through the Strait of Hormuz have pushed freight rates higher and opened commercial opportunities as trade flows shift, while driving up insurance, fuel, and operating costs.",
+          "stance": "supports",
+          "directness": "states"
+        }
+      ]
+    },
+    {
+      "id": "l-event-e2",
+      "from": "n-event",
+      "to": "n-e2",
+      "claim": "Regional security concerns may keep crude oil prices elevated.",
+      "status": "unproven",
+      "score": null,
+      "scoreParts": null,
+      "evidence": [
+        {
+          "sourceId": "s-e1b1e386ea",
+          "quote": "Oil prices have dropped below $90 per barrel this week amid continued oil flows despite more frequent tanker attacks.",
+          "stance": "contradicts",
+          "directness": "states"
+        }
+      ]
+    },
+    {
+      "id": "l-e1-m1",
+      "from": "n-e1",
+      "to": "n-m1",
+      "claim": "Higher freight rates may raise import transport costs for goods.",
+      "status": "disputed",
+      "score": 45,
+      "scoreParts": {
+        "source": 5,
+        "recency": 15,
+        "independence": 10,
+        "directness": 15
+      },
+      "evidence": [
+        {
+          "sourceId": "s-ca5d063acf",
+          "quote": "For Indian businesses, rising international shipping costs can affect landed costs, export competitiveness, profit margins, and delivery schedules.",
+          "stance": "supports",
+          "directness": "states"
+        },
+        {
+          "sourceId": "s-ec4c9bd3b4",
+          "quote": "The Drewry World Container Index (WCI), a widely used benchmark for container freight rates, fell by 1% to $4,473 per 40-foot container in the week ending August 29, 2026, according to the latest data from the shipping consultancy.",
+          "stance": "contradicts",
+          "directness": "states"
+        }
+      ]
+    },
+    {
+      "id": "l-e2-m2",
+      "from": "n-e2",
+      "to": "n-m2",
+      "claim": "Higher oil prices may increase edible oil shipping expenses globally.",
+      "status": "limited",
+      "score": 53,
+      "scoreParts": {
+        "source": 25,
+        "recency": 5,
+        "independence": 18,
+        "directness": 5
+      },
+      "evidence": [
+        {
+          "sourceId": "s-5153ea1e17",
+          "quote": "Tensions in the Middle East and rising freight costs are once again creating pressure on global vegetable oil markets.",
+          "stance": "supports",
+          "directness": "implies"
+        },
+        {
+          "sourceId": "s-91f0d12ffd",
+          "quote": "Higher freight, insurance costs, depreciation of rupee and oil exporting countries diverting cooking oils for biofuel have impacted the global prices",
+          "stance": "supports",
+          "directness": "implies"
+        }
+      ]
+    },
+    {
+      "id": "l-m2-i1",
+      "from": "n-m2",
+      "to": "n-i1",
+      "claim": "Elevated transport expenses may increase your edible oil and fat costs.",
+      "status": "disputed",
+      "score": 83,
+      "scoreParts": {
+        "source": 25,
+        "recency": 25,
+        "independence": 18,
+        "directness": 15
+      },
+      "evidence": [
+        {
+          "sourceId": "s-5153ea1e17",
+          "quote": "Cooking oil is used almost every day, so when prices increase, it immediately affects the kitchen budget",
+          "stance": "supports",
+          "directness": "states"
+        },
+        {
+          "sourceId": "s-dfc6a55aa0",
+          "quote": "We have to keep increasing our grocery budget because cooking oil is something we cannot do without.",
+          "stance": "supports",
+          "directness": "states"
+        },
+        {
+          "sourceId": "s-38f3d6d57d",
+          "quote": "The Government of India has reduced the Basic Customs Duty (BCD) on major imported crude edible oils with a view to moderating domestic edible oil prices, providing relief to consumers and mitigating inflationary pressures arising from the sharp increase in international edible oil prices.",
+          "stance": "contradicts",
+          "directness": "states"
+        },
+        {
+          "sourceId": "s-dea946be85",
+          "quote": "The Government has reduced the Basic Customs Duty (BCD) on major imported crude edible oils with a view to moderating domestic edible oil prices.",
+          "stance": "contradicts",
+          "directness": "states"
+        }
+      ]
+    },
+    {
+      "id": "l-m1-i2",
+      "from": "n-m1",
+      "to": "n-i2",
+      "claim": "Higher transport costs may increase your packaging material prices.",
+      "status": "supported",
+      "score": 70,
+      "scoreParts": {
+        "source": 25,
+        "recency": 5,
+        "independence": 25,
+        "directness": 15
+      },
+      "evidence": [
+        {
+          "sourceId": "s-5153ea1e17",
+          "quote": "\"Rising crude prices affect not just oil procurement but also lamination, plastic and paper-based packaging materials, all of which form a significant part of FMCG costs,\" he said.",
+          "stance": "supports",
+          "directness": "states"
+        },
+        {
+          "sourceId": "s-0a216514c9",
+          "quote": "Key raw materials such as PET resin have seen a sharp increase of nearly 50% in the last few weeks, pushing packaging costs to near all-time highs.",
+          "stance": "supports",
+          "directness": "states"
+        },
+        {
+          "sourceId": "s-8e9cc06036",
+          "quote": "\"In the last few days, the increase in key polymer prices such as PE and PP has started cascading through the value chain, and overall packaging costs in certain categories have already increased by more than 20%,\" he said.",
+          "stance": "supports",
+          "directness": "states"
+        },
+        {
+          "sourceId": "s-baf3e9f555",
+          "quote": "The Central government on Tuesday notified a sweeping customs duty exemption on 40 categories of petrochemicals, plastics and industrial raw materials, bringing the effective import duty down to nil on all listed goods for a period of three months.",
+          "stance": "contradicts",
+          "directness": "states"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "s-3375e653da",
+      "url": "https://www.ibtimes.com.au/iran-attacks-shipping-strait-hormuz-1881866",
+      "title": "Strait of Hormuz Latest News Update: Iran Claims Tankers Ablaze After Mine Strikes as Oil Holds Near $90",
+      "publisher": "ibtimes.com.au",
+      "publishedAt": "2026-12-25",
+      "tier": "other",
+      "originId": "s-3375e653da"
+    },
+    {
+      "id": "s-294001fe71",
+      "url": "https://www.ibtimes.com.au/tanker-attacks-tensions-strait-hormuz-1881740",
+      "title": "Strait of Hormuz Latest News Update: Mine Blasts Set Tankers Ablaze as Iraq Sends Team to Tehran Over Attacks",
+      "publisher": "ibtimes.com.au",
+      "publishedAt": "2026-12-24",
+      "tier": "other",
+      "originId": "s-294001fe71"
+    },
+    {
+      "id": "s-2d21d082e5",
+      "url": "https://www.ibtimes.com.au/us-iran-war-strait-hormuz-shipping-crisis-1881636",
+      "title": "Strait of Hormuz Latest News Update: Rubio Says War Not Close to Ending as Iran Tightens Grip on Key Waterway",
+      "publisher": "ibtimes.com.au",
+      "publishedAt": "2026-12-23",
+      "tier": "other",
+      "originId": "s-2d21d082e5"
+    },
+    {
+      "id": "s-78c2a4500f",
+      "url": "https://www.arabnews.pk/middle-east/2026-year-in-review-how-closure-of-the-strait-of-hormuz-disrupted-the-global-economy-3010786",
+      "title": "2026 Year in Review: How closure of the Strait of Hormuz disrupted the global economy",
+      "publisher": "arabnews.pk",
+      "publishedAt": "2026-12-22",
+      "tier": "other",
+      "originId": "s-78c2a4500f"
+    },
+    {
+      "id": "s-7680f65986",
+      "url": "https://gulfnews.com/world/mena/irgc-harassment-persists-in-hormuz-shipping-remains-subdued-maritime-monitor-says-1.500790651",
+      "title": "Strait of Hormuz Shipping Faces Severe Threat Amid Ongoing IRGC Activity",
+      "publisher": "gulfnews.com",
+      "publishedAt": "2026-12-20",
+      "tier": "other",
+      "originId": "s-7680f65986"
+    },
+    {
+      "id": "s-fdf594da45",
+      "url": "https://www.forbesmiddleeast.com/industry/transport/how-have-strait-of-hormuz-disruptions-affected-shipping-companies-winners-and-losers-in-the-middle-east-and-worldwide",
+      "title": "Strait Of Hormuz Crisis: Uneven Gains And Rising Shipping Costs",
+      "publisher": "forbesmiddleeast.com",
+      "publishedAt": "2026-12-24",
+      "tier": "other",
+      "originId": "s-fdf594da45"
+    },
+    {
+      "id": "s-ca5d063acf",
+      "url": "https://aptlogistics.com/global-freight-costs-surge/",
+      "title": "Global Freight Costs Surge: Impact on Indian Trade - APT Logistics",
+      "publisher": "aptlogistics.com",
+      "publishedAt": "2026-10-24",
+      "tier": "other",
+      "originId": "s-ca5d063acf"
+    },
+    {
+      "id": "s-5153ea1e17",
+      "url": "https://www.ndtv.com/business-news/edible-oil-price-rise-food-inflation-iran-war-indian-household-kitchen-budget-11532269",
+      "title": "Edible Oil On Boil, Monthly Budget In Soup: Food Inflation Hits Households",
+      "publisher": "NDTV",
+      "publishedAt": "2026-05-22",
+      "tier": "news",
+      "originId": "s-5153ea1e17"
+    },
+    {
+      "id": "s-91f0d12ffd",
+      "url": "https://www.financialexpress.com/policy/economy-edible-oil-price-set-for-7-8-rise-as-import-costs-bite-4344180/",
+      "title": "Edible oil price set for 7-8% rise as import costs bite - Economy News",
+      "publisher": "Financial Express",
+      "publishedAt": "2026-09-21",
+      "tier": "news",
+      "originId": "s-91f0d12ffd"
+    },
+    {
+      "id": "s-dfc6a55aa0",
+      "url": "https://timesofindia.indiatimes.com/city/pune/staple-shock-sugar-cooking-oils-onions-turn-costlier-squeeze-maharashtra-household-budgets/articleshow/136995193.cms",
+      "title": "Staple shock: Sugar, cooking oils, onions turn costlier, squeeze Maharashtra household budgets",
+      "publisher": "Times of India",
+      "publishedAt": "2026-12-24",
+      "tier": "news",
+      "originId": "s-dfc6a55aa0"
+    },
+    {
+      "id": "s-0a216514c9",
+      "url": "https://www.businesstoday.in/latest/corporate/story/west-asia-war-drives-up-packaging-costs-for-fmcg-firms-523168-2026-03-30",
+      "title": "West Asia war drives up packaging costs for FMCG firms - BusinessToday",
+      "publisher": "Business Today",
+      "publishedAt": "2026-03-30",
+      "tier": "news",
+      "originId": "s-0a216514c9"
+    },
+    {
+      "id": "s-8e9cc06036",
+      "url": "https://www.fortuneindia.com/business-news/iran-war-impact-costlier-packaging-freight-to-nudge-fmcg-prices-up-13-say-analysts/131542",
+      "title": "Iran war impact: Costlier packaging, freight to nudge FMCG prices up 1–3%, say analysts",
+      "publisher": "Fortune India",
+      "publishedAt": "2026-03-24",
+      "tier": "news",
+      "originId": "s-8e9cc06036"
+    },
+    {
+      "id": "s-96869df3d2",
+      "url": "https://www.patanjalifoods.com/wp-content/uploads/2025/04/Letter-to-SE-Annual-Report-and-Notice-of-AGM-03.09.2022.pdf",
+      "title": "PATANJALD,",
+      "publisher": "patanjalifoods.com",
+      "publishedAt": "2025-04-01",
+      "tier": "other",
+      "originId": "s-96869df3d2"
+    },
+    {
+      "id": "s-6e238cd61e",
+      "url": "https://www.bikaji.com/pub/media/Bikaji-Annual-Report-2024-25.pdf",
+      "title": "From India’s Heart to the World’s Plate. The most captivating chapter of our",
+      "publisher": "bikaji.com",
+      "publishedAt": null,
+      "tier": "other",
+      "originId": "s-6e238cd61e"
+    },
+    {
+      "id": "s-4409286791",
+      "url": "https://itcportal.com/content/dam/itc-corporate/pdfs/report-and-accounts/ITC-Report-and-Accounts-2025.pdf",
+      "title": "ITC Group",
+      "publisher": "itcportal.com",
+      "publishedAt": "2025-09-18",
+      "tier": "other",
+      "originId": "s-4409286791"
+    },
+    {
+      "id": "s-e1b1e386ea",
+      "url": "https://oilprice.com/Energy/Crude-Oil/Oil-Exports-through-Hormuz-Have-Rebounded-At-A-Cost.html",
+      "title": "Oil Exports through Hormuz Have Rebounded, At A Cost",
+      "publisher": "oilprice.com",
+      "publishedAt": null,
+      "tier": "other",
+      "originId": "s-e1b1e386ea"
+    },
+    {
+      "id": "s-ec4c9bd3b4",
+      "url": "https://www.indexbox.io/blog/drewry-wci-drops-1-to-4473-as-transpacific-and-asia-europe-rates-decline/",
+      "title": "Container Freight Rates Fall 1% in Week Ending August 29, 2026",
+      "publisher": "indexbox.io",
+      "publishedAt": "2026-08-29",
+      "tier": "other",
+      "originId": "s-ec4c9bd3b4"
+    },
+    {
+      "id": "s-38f3d6d57d",
+      "url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2314297&reg=48&lang=2",
+      "title": "Government Cuts Import Duty on Major Edible Oils to Provide Relief to Consumers",
+      "publisher": "Press Information Bureau",
+      "publishedAt": "2026-09-24",
+      "tier": "official",
+      "originId": "s-38f3d6d57d"
+    },
+    {
+      "id": "s-dea946be85",
+      "url": "https://newsonair.gov.in/govt-reduces-bcd-on-crude-edible-oils-amid-rising-global-prices/",
+      "title": "Govt reduces Basic Customs Duty on crude edible oils amid rising global prices",
+      "publisher": "newsonair.gov.in",
+      "publishedAt": null,
+      "tier": "official",
+      "originId": "s-dea946be85"
+    },
+    {
+      "id": "s-baf3e9f555",
+      "url": "https://www.tribuneindia.com/news/business/west-asia-crisis-major-relief-to-select-sectors-as-govt-cuts-import-duty-to-zero-on-40-petrochemical-plastic-products/",
+      "title": "West Asia crisis: Major relief to select sectors as Govt cuts import duty to zero on 40 petrochemical, plastic products - The Tribune",
+      "publisher": "tribuneindia.com",
+      "publishedAt": null,
+      "tier": "other",
+      "originId": "s-baf3e9f555"
+    }
+  ],
+  "actions": [
+    {
+      "id": "a-1",
+      "text": "Ask your packaging supplier if the new customs duty exemption on plastics applies to your boxes.",
+      "linkIds": [
+        "l-m1-i2"
+      ]
+    }
+  ],
+  "companies": [
+    {
+      "id": "c-1",
+      "name": "Patanjali Foods Limited",
+      "exposure": "Patanjali Foods is a large edible-oil company and also makes biscuits, cookies, rusks, noodles and breakfast cereals, so disruptions can raise its purchase costs.",
+      "sourceIds": [
+        "s-96869df3d2"
+      ]
+    },
+    {
+      "id": "c-2",
+      "name": "Bikaji Foods International Limited",
+      "exposure": "Bikaji's foods business uses edible oil and packaging materials, so a Strait of Hormuz shock can lift its raw-material costs.",
+      "sourceIds": [
+        "s-6e238cd61e"
+      ]
+    },
+    {
+      "id": "c-3",
+      "name": "ITC Limited",
+      "exposure": "ITC's branded packaged foods business uses edible oil, maida and packaging inputs, which can get costlier if import-linked supplies are disrupted.",
+      "sourceIds": [
+        "s-4409286791"
+      ]
+    }
+  ],
+  "notices": []
+}

@@ -14,19 +14,29 @@ import {
 } from "@/components/run-status";
 import { getAccessCode, setAccessCode } from "@/lib/client/access-code";
 import {
+  formatSavedRunDate,
+  triggerRunDownload,
+} from "@/lib/client/saved-run";
+import {
   useRippleRun,
   type UseRippleRunOptions,
 } from "@/lib/client/use-ripple-run";
-import type { RippleRequest } from "@/lib/ripple/types";
+import type { RippleRequest, RippleRun } from "@/lib/ripple/types";
 
 export interface RippleAppProps {
   /** Optional overrides (used by tests; unused in normal app rendering). */
   runOptions?: UseRippleRunOptions;
-  /** Optional handler for the saved example button (wired in Phase B8). */
+  /** Validated real saved bakery run (from data/bakery-run.json once captured). */
+  savedRun?: RippleRun | null;
+  /** Optional custom handler when opening saved example (used by tests). */
   onOpenSaved?: () => void;
 }
 
-export function RippleApp({ runOptions, onOpenSaved }: RippleAppProps = {}) {
+export function RippleApp({
+  runOptions,
+  savedRun = null,
+  onOpenSaved,
+}: RippleAppProps = {}) {
   const { phase, run, error, refusalKind, isPractice, start, cancel, reset } =
     useRippleRun(runOptions);
   const [lastRequest, setLastRequest] = useState<RippleRequest | null>(null);
@@ -34,19 +44,28 @@ export function RippleApp({ runOptions, onOpenSaved }: RippleAppProps = {}) {
     null,
   );
   const [hasUserSelected, setHasUserSelected] = useState(false);
+  const [isShowingSaved, setIsShowingSaved] = useState(false);
   const [accessCodeValue, setAccessCodeValue] = useState<string | null>(null);
   const [codeBoxKeptOpen, setCodeBoxKeptOpen] = useState(false);
   const evidenceContainerRef = useRef<HTMLDivElement>(null);
   const accessCodeInputRef = useRef<HTMLInputElement>(null);
 
+  const canOpenSaved = Boolean(savedRun || onOpenSaved);
+  const activeRun = isShowingSaved && savedRun ? savedRun : run;
+  const effectivePhase = isShowingSaved && savedRun ? "done" : phase;
+  const activeRequest =
+    isShowingSaved && savedRun ? savedRun.request : lastRequest;
+
   const isTooLittleNews =
+    !isShowingSaved &&
     (phase === "failed" || phase === "refused") &&
     classifyRunFailure(error) === "too_little_news";
-  const isAccessRefusal = phase === "refused" && refusalKind === "access_code";
+  const isAccessRefusal =
+    !isShowingSaved && phase === "refused" && refusalKind === "access_code";
   const isInvalidRefusal =
-    phase === "refused" && refusalKind === "invalid_request";
+    !isShowingSaved && phase === "refused" && refusalKind === "invalid_request";
   const isNotConfiguredRefusal =
-    phase === "refused" && refusalKind === "not_configured";
+    !isShowingSaved && phase === "refused" && refusalKind === "not_configured";
 
   const showAccessCodeBox = codeBoxKeptOpen || isAccessRefusal;
 
@@ -58,36 +77,53 @@ export function RippleApp({ runOptions, onOpenSaved }: RippleAppProps = {}) {
   }, [isAccessRefusal]);
 
   const showForm =
-    phase === "idle" ||
-    isTooLittleNews ||
-    isAccessRefusal ||
-    isInvalidRefusal ||
-    isNotConfiguredRefusal;
+    !isShowingSaved &&
+    (phase === "idle" ||
+      isTooLittleNews ||
+      isAccessRefusal ||
+      isInvalidRefusal ||
+      isNotConfiguredRefusal);
 
   function resolveCurrentCode(): string {
     return accessCodeValue !== null ? accessCodeValue : getAccessCode();
   }
 
   function handleStart(request: RippleRequest) {
-    const code = resolveCurrentCode();
+    setIsShowingSaved(false);
     setLastRequest(request);
     setUserSelectedLinkId(null);
     setHasUserSelected(false);
     if (showAccessCodeBox) {
       setCodeBoxKeptOpen(true);
     }
+    const code = resolveCurrentCode();
     setAccessCode(code);
     start(request, { accessCode: code });
   }
 
   function handleRetry() {
     if (!lastRequest) return;
+    setIsShowingSaved(false);
     setUserSelectedLinkId(null);
     setHasUserSelected(false);
     start(lastRequest, { accessCode: resolveCurrentCode() });
   }
 
+  function handleOpenSaved() {
+    if (onOpenSaved) {
+      onOpenSaved();
+    }
+    if (!savedRun) return;
+    // Cancel and clear any live run so saved and live state never mix.
+    reset();
+    setLastRequest(null);
+    setUserSelectedLinkId(null);
+    setHasUserSelected(false);
+    setIsShowingSaved(true);
+  }
+
   function handleNewEvent() {
+    setIsShowingSaved(false);
     setLastRequest(null);
     setUserSelectedLinkId(null);
     setHasUserSelected(false);
@@ -110,31 +146,43 @@ export function RippleApp({ runOptions, onOpenSaved }: RippleAppProps = {}) {
 
   // Auto-select the first scored link until the user explicitly picks one.
   const firstScoredLinkId = useMemo(() => {
-    if (!run) return null;
-    const found = run.links.find((link) => link.status !== "checking");
+    if (!activeRun) return null;
+    const found = activeRun.links.find((link) => link.status !== "checking");
     return found?.id ?? null;
-  }, [run]);
+  }, [activeRun]);
 
   const activeLinkId = hasUserSelected ? userSelectedLinkId : firstScoredLinkId;
   const activeLink = useMemo(() => {
-    if (!run || !activeLinkId) return null;
-    return run.links.find((link) => link.id === activeLinkId) ?? null;
-  }, [run, activeLinkId]);
+    if (!activeRun || !activeLinkId) return null;
+    return activeRun.links.find((link) => link.id === activeLinkId) ?? null;
+  }, [activeRun, activeLinkId]);
 
   const activeFromLabel = useMemo(() => {
-    if (!run || !activeLink) return "";
-    return run.nodes.find((node) => node.id === activeLink.from)?.label ?? "";
-  }, [run, activeLink]);
+    if (!activeRun || !activeLink) return "";
+    return (
+      activeRun.nodes.find((node) => node.id === activeLink.from)?.label ?? ""
+    );
+  }, [activeRun, activeLink]);
 
   const activeToLabel = useMemo(() => {
-    if (!run || !activeLink) return "";
-    return run.nodes.find((node) => node.id === activeLink.to)?.label ?? "";
-  }, [run, activeLink]);
+    if (!activeRun || !activeLink) return "";
+    return (
+      activeRun.nodes.find((node) => node.id === activeLink.to)?.label ?? ""
+    );
+  }, [activeRun, activeLink]);
 
   const showActionsSection =
-    Boolean(run && run.actions.length > 0) ||
-    phase === "done" ||
-    phase === "cancelled";
+    Boolean(activeRun && activeRun.actions.length > 0) ||
+    effectivePhase === "done" ||
+    effectivePhase === "cancelled";
+
+  const canDownloadRun =
+    process.env.NODE_ENV !== "production" &&
+    !isShowingSaved &&
+    !isPractice &&
+    phase === "done" &&
+    run !== null &&
+    run.links.every((link) => link.status !== "checking");
 
   const formKey =
     isTooLittleNews ||
@@ -143,6 +191,11 @@ export function RippleApp({ runOptions, onOpenSaved }: RippleAppProps = {}) {
     isNotConfiguredRefusal
       ? "kept-answers"
       : "fresh";
+
+  const savedLabel =
+    isShowingSaved && savedRun
+      ? `Saved example from ${formatSavedRunDate(savedRun.startedAt)}`
+      : null;
 
   const accessCodeField = showAccessCodeBox ? (
     <div className="flex flex-col gap-2 rounded-lg border border-line bg-page p-4">
@@ -193,21 +246,25 @@ export function RippleApp({ runOptions, onOpenSaved }: RippleAppProps = {}) {
 
   return (
     <div className="flex min-h-screen flex-col bg-page text-ink">
-      <header className="border-b border-line bg-card">
+      <header className="sticky top-0 z-30 border-b border-line bg-card">
         <div className="mx-auto flex w-full max-w-[1264px] flex-wrap items-center justify-between gap-2 px-3 py-4">
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-4">
             <span className="text-[18px] font-semibold tracking-tight text-ink">
               Ripple
             </span>
-            {isPractice ? (
+            {savedLabel ? (
+              <span className="rounded-lg border border-accent bg-accent/5 px-2 py-1 text-[14px] font-semibold leading-5 text-accent">
+                {savedLabel}
+              </span>
+            ) : isPractice ? (
               <span className="rounded-lg border border-caution bg-card px-2 py-1 text-[14px] font-medium leading-5 text-caution">
                 Practice data
               </span>
             ) : null}
-            {!showForm && lastRequest ? (
+            {!showForm && activeRequest ? (
               <span className="text-[14px] leading-5 text-quiet">
-                {lastRequest.event}, for {lastRequest.businessType} in{" "}
-                {lastRequest.city}
+                {activeRequest.event}, for {activeRequest.businessType} in{" "}
+                {activeRequest.city}
               </span>
             ) : null}
           </div>
@@ -218,7 +275,7 @@ export function RippleApp({ runOptions, onOpenSaved }: RippleAppProps = {}) {
               onClick={handleNewEvent}
               className="min-h-[44px] cursor-pointer rounded-lg border border-line bg-card px-4 py-2 text-[14px] font-medium text-ink hover:bg-page"
             >
-              New event
+              {isShowingSaved ? "Try your own event" : "New event"}
             </button>
           ) : null}
         </div>
@@ -251,11 +308,11 @@ export function RippleApp({ runOptions, onOpenSaved }: RippleAppProps = {}) {
                 className="mx-auto flex w-full max-w-2xl flex-col gap-2 rounded-lg border border-caution bg-card p-4 text-[14px] font-medium leading-5 text-caution"
               >
                 <p>{error}</p>
-                {onOpenSaved ? (
+                {canOpenSaved ? (
                   <div>
                     <button
                       type="button"
-                      onClick={onOpenSaved}
+                      onClick={handleOpenSaved}
                       className="min-h-[44px] cursor-pointer rounded-lg border border-field bg-card px-4 py-2 text-[14px] font-medium text-ink hover:bg-page"
                     >
                       Open the saved example
@@ -268,7 +325,7 @@ export function RippleApp({ runOptions, onOpenSaved }: RippleAppProps = {}) {
             <EventForm
               key={formKey}
               onSubmit={handleStart}
-              onOpenSaved={onOpenSaved}
+              onOpenSaved={canOpenSaved ? handleOpenSaved : undefined}
               initialValue={lastRequest ?? undefined}
               beforeSubmit={accessCodeField}
             />
@@ -279,33 +336,53 @@ export function RippleApp({ runOptions, onOpenSaved }: RippleAppProps = {}) {
               aria-label="Run summary and status"
               className="flex flex-col gap-4 rounded-lg border border-line bg-card p-6"
             >
-              <RunStatus
-                phase={phase}
-                run={run}
-                error={error}
-                onStop={cancel}
-                onRetry={lastRequest ? handleRetry : undefined}
-                onOpenSaved={onOpenSaved}
-              />
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <RunStatus
+                    phase={effectivePhase}
+                    run={activeRun}
+                    error={isShowingSaved ? null : error}
+                    onStop={isShowingSaved ? undefined : cancel}
+                    onRetry={
+                      !isShowingSaved && lastRequest ? handleRetry : undefined
+                    }
+                    onOpenSaved={
+                      !isShowingSaved && canOpenSaved
+                        ? handleOpenSaved
+                        : undefined
+                    }
+                  />
+                </div>
 
-              {run?.summary ? (
+                {canDownloadRun && run ? (
+                  <button
+                    type="button"
+                    onClick={() => triggerRunDownload(run)}
+                    className="min-h-[44px] cursor-pointer rounded-lg border border-field bg-card px-4 py-2 text-[14px] font-medium text-ink hover:bg-page"
+                  >
+                    Download this run
+                  </button>
+                ) : null}
+              </div>
+
+              {activeRun?.summary ? (
                 <ReportList
-                  summary={run.summary}
-                  summarySourceIds={run.summarySourceIds}
-                  sources={run.sources}
+                  summary={activeRun.summary}
+                  summarySourceIds={activeRun.summarySourceIds}
+                  sources={activeRun.sources}
                 />
               ) : null}
 
-              {run && run.notices.length > 0 ? (
-                <NoticeList notices={run.notices} />
+              {activeRun && activeRun.notices.length > 0 ? (
+                <NoticeList notices={activeRun.notices} />
               ) : null}
             </section>
 
             <div className="grid grid-cols-1 gap-4 min-[1264px]:grid-cols-[minmax(0,1fr)_336px] min-[1264px]:items-start">
-              <div className="min-w-0 min-[1264px]:sticky min-[1264px]:top-6">
+              <div className="min-w-0 min-[1264px]:sticky min-[1264px]:top-24">
                 <RippleMap
-                  nodes={run?.nodes ?? []}
-                  links={run?.links ?? []}
+                  nodes={activeRun?.nodes ?? []}
+                  links={activeRun?.links ?? []}
                   selectedLinkId={activeLinkId}
                   onSelectLink={(id) => handleSelectLink(id, false)}
                 />
@@ -316,20 +393,20 @@ export function RippleApp({ runOptions, onOpenSaved }: RippleAppProps = {}) {
                   link={activeLink}
                   fromLabel={activeFromLabel}
                   toLabel={activeToLabel}
-                  sources={run?.sources ?? []}
-                  runStartedAt={run?.startedAt}
-                  isDone={phase === "done"}
+                  sources={activeRun?.sources ?? []}
+                  runStartedAt={activeRun?.startedAt}
+                  isDone={effectivePhase === "done"}
                 />
               </div>
             </div>
 
             {showActionsSection ? (
               <ActionList
-                actions={run?.actions ?? []}
-                links={run?.links ?? []}
-                nodes={run?.nodes ?? []}
-                isDone={phase === "done"}
-                isCancelled={phase === "cancelled"}
+                actions={activeRun?.actions ?? []}
+                links={activeRun?.links ?? []}
+                nodes={activeRun?.nodes ?? []}
+                isDone={effectivePhase === "done"}
+                isCancelled={effectivePhase === "cancelled"}
                 onSelectLink={(id) => handleSelectLink(id, true)}
               />
             ) : null}

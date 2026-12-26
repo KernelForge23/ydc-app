@@ -252,4 +252,79 @@ describe("RippleApp B6 integration", () => {
     fireEvent.click(savedBtns[0]);
     expect(onOpenSaved).toHaveBeenCalledTimes(1);
   });
+
+  it("opens the saved example without any API call or code, labels it, and never mixes saved and live state", async () => {
+    const fetcher = vi.fn(() =>
+      streamOf([
+        {
+          type: "start",
+          id: "live-only",
+          startedAt: "2026-12-27T05:00:00.000Z",
+          request: {
+            event: "Live event",
+            businessType: "Cafe",
+            city: "Mumbai",
+            purchases: ["Milk"],
+          },
+        },
+        { type: "summary", text: "Live summary text.", sourceIds: [] },
+        { type: "done" },
+      ]),
+    );
+
+    render(<RippleApp runOptions={{ fetcher }} savedRun={bakerySample} />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open the saved example" }),
+    );
+
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(screen.getByText("Saved example from 26 Dec 2026")).toBeTruthy();
+    expect(screen.getByText(bakerySample.summary)).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Try your own event" }),
+    ).toBeTruthy();
+
+    // Switch back to form and run a live event
+    fireEvent.click(
+      screen.getByRole("button", { name: "Try your own event" }),
+    );
+    expect(screen.queryByText("Saved example from 26 Dec 2026")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("News event"), {
+      target: { value: "Live event" },
+    });
+    fireEvent.change(screen.getByLabelText("Type of business"), {
+      target: { value: "Cafe" },
+    });
+    fireEvent.change(screen.getByLabelText("City"), {
+      target: { value: "Mumbai" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Live summary text.")).toBeTruthy();
+    });
+    expect(screen.queryByText(bakerySample.summary)).toBeNull();
+    expect(screen.queryByText("Saved example from 26 Dec 2026")).toBeNull();
+    // Dev-only download button is available on completed live runs
+    expect(
+      screen.getByRole("button", { name: "Download this run" }),
+    ).toBeTruthy();
+  });
+
+  it("keeps data/bakery-sample.ts out of production UI components", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const formSrc = readFileSync(
+      resolve(process.cwd(), "components/event-form.tsx"),
+      "utf8",
+    );
+    const appSrc = readFileSync(
+      resolve(process.cwd(), "components/ripple-app.tsx"),
+      "utf8",
+    );
+    expect(formSrc).not.toContain("bakery-sample");
+    expect(appSrc).not.toContain("bakery-sample");
+  });
 });

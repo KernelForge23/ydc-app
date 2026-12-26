@@ -2,13 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getAccessCode } from "@/lib/client/access-code";
-import {
-  createPracticeResponse,
-  isPracticeModeEnabled,
-} from "@/lib/client/practice-stream";
 import { readRippleStream } from "@/lib/client/read-stream";
 import { applyEvent } from "@/lib/client/reduce-run";
 import type { ApiError, RippleRequest, RippleRun } from "@/lib/ripple/types";
+
+function isDevPracticeEnabled(): boolean {
+  return (
+    process.env.NODE_ENV !== "production" &&
+    process.env.NEXT_PUBLIC_RIPPLE_PRACTICE === "1"
+  );
+}
 
 export const ACCESS_CODE_HEADER = "x-ripple-code";
 
@@ -110,7 +113,7 @@ export function useRippleRun(
   options: UseRippleRunOptions = {},
 ): UseRippleRunState {
   const { fetcher, practiceDelayMs, practiceMode } = options;
-  const isPractice = practiceMode ?? isPracticeModeEnabled();
+  const isPractice = practiceMode ?? isDevPracticeEnabled();
 
   const [phase, setPhase] = useState<RunPhase>("idle");
   const [run, setRun] = useState<RippleRun | null>(null);
@@ -175,7 +178,13 @@ export function useRippleRun(
               controller.signal,
               accessCode,
             );
-          } else if (practiceRef.current) {
+          } else if (
+            process.env.NODE_ENV !== "production" &&
+            practiceRef.current
+          ) {
+            const { createPracticeResponse } = await import(
+              "@/lib/client/practice-stream"
+            );
             response = createPracticeResponse({
               request,
               signal: controller.signal,
