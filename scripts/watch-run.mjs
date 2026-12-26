@@ -41,7 +41,7 @@ const show = {
     const score = link.score === null ? "" : ` ${link.score}`;
     say(link.status + score, `${labels.get(link.from)} -> ${labels.get(link.to)}`);
     for (const { stance, quote, sourceId } of link.evidence) {
-      console.log(`${" ".repeat(20)}${stance === "supports" ? "for" : "AGAINST"}: "${quote.slice(0, 110)}" (${publishers.get(sourceId)})`);
+      console.log(`${" ".repeat(20)}${stance === "supports" ? "for" : "AGAINST"}: "${quote.slice(0, 160)}" (${publishers.get(sourceId)})`);
     }
   },
   action: ({ action }) => say("action", action.text),

@@ -178,7 +178,7 @@ export function isGrounded(
 }
 
 /** "1,200" and "1200" are the same number, and so are "05" and "5". */
-const numbersIn = (text: string) =>
+export const numbersIn = (text: string) =>
   (text.normalize("NFKC").match(/\d+(?:,\d+)*(?:\.\d+)?/g) ?? []).map((number) =>
     String(Number(number.replaceAll(",", ""))),
   );
