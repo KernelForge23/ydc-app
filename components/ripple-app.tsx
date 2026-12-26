@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActionList } from "@/components/action-list";
+import { AskLink, type AskEntry } from "@/components/ask-link";
+import { CompanyCards } from "@/components/company-cards";
 import { EventForm } from "@/components/event-form";
 import { EvidencePanel } from "@/components/evidence-panel";
 import { LinkList } from "@/components/link-list";
@@ -19,22 +21,90 @@ import {
   triggerRunDownload,
 } from "@/lib/client/saved-run";
 import {
+  ACCESS_CODE_HEADER,
   useRippleRun,
   type UseRippleRunOptions,
 } from "@/lib/client/use-ripple-run";
-import type { RippleRequest, RippleRun } from "@/lib/ripple/types";
+import { askAnswerSchema } from "@/lib/ripple/schema";
+import type {
+  AskRequest,
+  RippleLink,
+  RippleRequest,
+  RippleRun,
+} from "@/lib/ripple/types";
+
+export type AskFetcher = (
+  request: AskRequest,
+  signal: AbortSignal,
+  accessCode: string,
+) => Promise<Response> | Response;
 
 export interface RippleAppProps {
   /** Optional overrides (used by tests; unused in normal app rendering). */
   runOptions?: UseRippleRunOptions;
+  /** Optional override for POST /api/ask (used by tests). */
+  askFetcher?: AskFetcher;
   /** Validated real saved bakery run (from data/bakery-run.json once captured). */
   savedRun?: RippleRun | null;
   /** Optional custom handler when opening saved example (used by tests). */
   onOpenSaved?: () => void;
 }
 
+async function readAskError(
+  response: Response,
+  sentAccessCode: boolean,
+): Promise<{ message: string; needsAccessCode: boolean }> {
+  let bodyError: string | undefined;
+  let bodyMessage: string | undefined;
+
+  try {
+    const body = (await response.json()) as {
+      error?: unknown;
+      message?: unknown;
+    };
+    if (typeof body?.error === "string") bodyError = body.error;
+    if (typeof body?.message === "string" && body.message.trim().length > 0) {
+      bodyMessage = body.message.trim();
+    }
+  } catch {
+    // Non-JSON reply; fall back by status code below.
+  }
+
+  if (response.status === 401 || bodyError === "access_code") {
+    return {
+      needsAccessCode: true,
+      message: sentAccessCode
+        ? "That code didn't work."
+        : "Enter the access code to ask a question.",
+    };
+  }
+
+  if (response.status === 503 || bodyError === "not_configured") {
+    return {
+      needsAccessCode: false,
+      message: bodyMessage ?? "Questions are not set up here yet.",
+    };
+  }
+
+  if (response.status === 400 || bodyError === "invalid_request") {
+    return {
+      needsAccessCode: false,
+      message:
+        bodyMessage ??
+        "Check your question and try again (up to 200 characters).",
+    };
+  }
+
+  return {
+    needsAccessCode: false,
+    message:
+      bodyMessage ?? "We couldn't get an answer. Please try again in a minute.",
+  };
+}
+
 export function RippleApp({
   runOptions,
+  askFetcher,
   savedRun = null,
   onOpenSaved,
 }: RippleAppProps = {}) {
@@ -48,9 +118,41 @@ export function RippleApp({
   const [isShowingSaved, setIsShowingSaved] = useState(false);
   const [accessCodeValue, setAccessCodeValue] = useState<string | null>(null);
   const [codeBoxKeptOpen, setCodeBoxKeptOpen] = useState(false);
+  const [askEntries, setAskEntries] = useState<Record<string, AskEntry>>({});
   const evidenceContainerRef = useRef<HTMLDivElement>(null);
   const mapWrapperRef = useRef<HTMLDivElement>(null);
   const accessCodeInputRef = useRef<HTMLInputElement>(null);
+  const askControllersRef = useRef<Map<string, AbortController>>(new Map());
+  const askSessionRef = useRef(0);
+  const askFetcherRef = useRef(askFetcher);
+
+  useEffect(() => {
+    askFetcherRef.current = askFetcher;
+  }, [askFetcher]);
+
+  function abortAllAsks() {
+    askSessionRef.current += 1;
+    for (const controller of askControllersRef.current.values()) {
+      controller.abort();
+    }
+    askControllersRef.current.clear();
+  }
+
+  useEffect(() => {
+    const controllers = askControllersRef.current;
+    const abortActive = () => {
+      askSessionRef.current += 1;
+      for (const controller of controllers.values()) {
+        controller.abort();
+      }
+      controllers.clear();
+    };
+    window.addEventListener("pagehide", abortActive);
+    return () => {
+      window.removeEventListener("pagehide", abortActive);
+      abortActive();
+    };
+  }, []);
 
   const canOpenSaved = Boolean(savedRun || onOpenSaved);
   const activeRun = isShowingSaved && savedRun ? savedRun : run;
@@ -90,7 +192,127 @@ export function RippleApp({
     return accessCodeValue !== null ? accessCodeValue : getAccessCode();
   }
 
+  function handleAccessCodeChange(code: string) {
+    setAccessCodeValue(code);
+    setAccessCode(code);
+  }
+
+  function handleAsk(
+    targetLinkId: string,
+    request: AskRequest,
+    question: string,
+  ) {
+    // Never send duplicate concurrent requests for the same link.
+    if (askControllersRef.current.has(targetLinkId)) return;
+
+    const controller = new AbortController();
+    askControllersRef.current.set(targetLinkId, controller);
+    const mySession = askSessionRef.current;
+    const code = resolveCurrentCode().trim();
+
+    setAskEntries((prev) => ({
+      ...prev,
+      [targetLinkId]: {
+        status: "loading",
+        question,
+        needsAccessCode: prev[targetLinkId]?.needsAccessCode ?? false,
+      },
+    }));
+
+    const isStale = () =>
+      mySession !== askSessionRef.current || controller.signal.aborted;
+
+    void (async () => {
+      try {
+        let response: Response;
+        if (askFetcherRef.current) {
+          response = await askFetcherRef.current(
+            request,
+            controller.signal,
+            code,
+          );
+        } else {
+          const headers: Record<string, string> = {
+            "Content-Type": "application/json",
+          };
+          if (code.length > 0) {
+            headers[ACCESS_CODE_HEADER] = code;
+          }
+          response = await fetch("/api/ask", {
+            method: "POST",
+            headers,
+            body: JSON.stringify(request),
+            signal: controller.signal,
+          });
+        }
+
+        if (isStale()) return;
+
+        if (!response.ok) {
+          const parsedError = await readAskError(response, code.length > 0);
+          if (isStale()) return;
+          setAskEntries((prev) => ({
+            ...prev,
+            [targetLinkId]: {
+              status: "error",
+              question,
+              error: parsedError.message,
+              needsAccessCode: parsedError.needsAccessCode,
+            },
+          }));
+          return;
+        }
+
+        const rawJson: unknown = await response.json();
+        if (isStale()) return;
+
+        const parsed = askAnswerSchema.safeParse(rawJson);
+        if (!parsed.success) {
+          setAskEntries((prev) => ({
+            ...prev,
+            [targetLinkId]: {
+              status: "error",
+              question,
+              error: "We received an unexpected reply. Please try again.",
+              needsAccessCode: false,
+            },
+          }));
+          return;
+        }
+
+        // Store strictly under targetLinkId so switching links never mixes answers.
+        // Never mutate activeRun.links (an answer never changes label or score).
+        setAskEntries((prev) => ({
+          ...prev,
+          [targetLinkId]: {
+            status: "answered",
+            question,
+            answer: parsed.data,
+            needsAccessCode: false,
+          },
+        }));
+      } catch {
+        if (isStale()) return;
+        setAskEntries((prev) => ({
+          ...prev,
+          [targetLinkId]: {
+            status: "error",
+            question,
+            error: "We can't reach Ripple right now. Check your connection and try again.",
+            needsAccessCode: false,
+          },
+        }));
+      } finally {
+        if (askControllersRef.current.get(targetLinkId) === controller) {
+          askControllersRef.current.delete(targetLinkId);
+        }
+      }
+    })();
+  }
+
   function handleStart(request: RippleRequest) {
+    abortAllAsks();
+    setAskEntries({});
     setIsShowingSaved(false);
     setLastRequest(request);
     setUserSelectedLinkId(null);
@@ -105,6 +327,8 @@ export function RippleApp({
 
   function handleRetry() {
     if (!lastRequest) return;
+    abortAllAsks();
+    setAskEntries({});
     setIsShowingSaved(false);
     setUserSelectedLinkId(null);
     setHasUserSelected(false);
@@ -116,7 +340,9 @@ export function RippleApp({
       onOpenSaved();
     }
     if (!savedRun) return;
-    // Cancel and clear any live run so saved and live state never mix.
+    // Cancel and clear any live run and answers so saved and live state never mix.
+    abortAllAsks();
+    setAskEntries({});
     reset();
     setLastRequest(null);
     setUserSelectedLinkId(null);
@@ -125,6 +351,8 @@ export function RippleApp({
   }
 
   function handleNewEvent() {
+    abortAllAsks();
+    setAskEntries({});
     setIsShowingSaved(false);
     setLastRequest(null);
     setUserSelectedLinkId(null);
@@ -217,6 +445,24 @@ export function RippleApp({
       ? `Saved example from ${formatSavedRunDate(savedRun.startedAt)}`
       : null;
 
+  function renderAskSlot(link: RippleLink) {
+    if (!activeRequest) return null;
+    return (
+      <AskLink
+        key={link.id}
+        linkId={link.id}
+        claim={link.claim}
+        event={activeRequest.event}
+        city={activeRequest.city}
+        isSavedExample={Boolean(isShowingSaved && savedRun)}
+        entry={askEntries[link.id] ?? null}
+        accessCode={accessCodeValue ?? getAccessCode()}
+        onAccessCodeChange={handleAccessCodeChange}
+        onAsk={handleAsk}
+      />
+    );
+  }
+
   const accessCodeField = showAccessCodeBox ? (
     <div className="flex flex-col gap-2 rounded-lg border border-line bg-page p-4">
       <label
@@ -233,10 +479,7 @@ export function RippleApp({
         autoComplete="off"
         spellCheck={false}
         value={accessCodeValue ?? getAccessCode()}
-        onChange={(e) => {
-          setAccessCodeValue(e.target.value);
-          setAccessCode(e.target.value);
-        }}
+        onChange={(e) => handleAccessCodeChange(e.target.value)}
         placeholder="Enter access code"
         aria-invalid={isAccessRefusal}
         aria-describedby={
@@ -416,6 +659,7 @@ export function RippleApp({
                 selectedLinkId={activeLinkId}
                 onSelectLink={(id) => handleSelectLink(id, false)}
                 onCloseLink={() => handleCloseLink(false)}
+                renderFooterSlot={renderAskSlot}
               />
             </div>
 
@@ -448,6 +692,7 @@ export function RippleApp({
                   sources={activeRun?.sources ?? []}
                   runStartedAt={activeRun?.startedAt}
                   isDone={effectivePhase === "done"}
+                  footerSlot={activeLink ? renderAskSlot(activeLink) : undefined}
                 />
               </div>
             </div>
@@ -462,6 +707,12 @@ export function RippleApp({
                 onSelectLink={(id) => handleSelectLink(id, true)}
               />
             ) : null}
+
+            <CompanyCards
+              companies={activeRun?.companies ?? []}
+              sources={activeRun?.sources ?? []}
+              isRunning={effectivePhase === "running"}
+            />
           </div>
         )}
       </main>

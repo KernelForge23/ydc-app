@@ -2,7 +2,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { bakerySample } from "@/data/bakery-sample";
-import type { RippleRequest, RippleStreamEvent } from "@/lib/ripple/types";
+import { getSavedBakeryRun } from "@/lib/client/saved-run";
+import type {
+  AskRequest,
+  RippleRequest,
+  RippleStreamEvent,
+} from "@/lib/ripple/types";
 import { RippleApp } from "./ripple-app";
 
 function streamOf(events: RippleStreamEvent[]): Response {
@@ -330,5 +335,226 @@ describe("RippleApp B6 integration", () => {
     );
     expect(formSrc).not.toContain("bakery-sample");
     expect(appSrc).not.toContain("bakery-sample");
+  });
+});
+
+describe("RippleApp B10 company cards and ask flow", () => {
+  it("renders all 3 real company cards from the saved run and keeps answers attached to their own link across switches", async () => {
+    window.sessionStorage.clear();
+    const saved = getSavedBakeryRun()!;
+    let resolveSlowReply!: (response: Response) => void;
+
+    const askFetcher = vi.fn(
+      (_request: AskRequest, _signal: AbortSignal, _code: string) => {
+        void _request;
+        void _signal;
+        void _code;
+        return new Promise<Response>((resolve) => {
+          resolveSlowReply = resolve;
+        });
+      },
+    );
+
+    render(<RippleApp savedRun={saved} askFetcher={askFetcher} />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open the saved example" }),
+    );
+
+    // Real company cards appear below actions with disclaimer.
+    expect(
+      screen.getByRole("heading", {
+        name: "Listed companies facing similar costs",
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText("Patanjali Foods Limited")).toBeTruthy();
+    expect(screen.getByText("Bikaji Foods International Limited")).toBeTruthy();
+    expect(screen.getByText("ITC Limited")).toBeTruthy();
+    expect(
+      screen.getByText("For information only. Not investment advice."),
+    ).toBeTruthy();
+
+    // First scored link (l-event-e1: Limited, 55 / 100) is auto-selected.
+    const scoreBefore = screen.getAllByText("55 / 100").length;
+    expect(scoreBefore).toBeGreaterThanOrEqual(1);
+
+    // Ask on link A via example chip, double-click should still send once.
+    const chipBtns = screen.getAllByRole("button", {
+      name: "Has this changed recently?",
+    });
+    const targetChip = chipBtns[chipBtns.length - 1];
+    fireEvent.click(targetChip);
+    fireEvent.click(targetChip);
+    expect(askFetcher).toHaveBeenCalledTimes(1);
+
+    // Switch to link B (l-m1-i2: Supported, 70 / 100) BEFORE link A's reply arrives.
+    const linkBButtons = screen.getAllByRole("button", {
+      name: /Import transport costs .* Your packaging costs/i,
+    });
+    fireEvent.click(linkBButtons[linkBButtons.length - 1]);
+
+    // Now resolve link A's slow reply.
+    resolveSlowReply(
+      new Response(
+        JSON.stringify({
+          text: "Answer strictly for link A.",
+          sources: [
+            {
+              url: "https://pib.gov.in/test",
+              title: "PIB Update",
+              excerpt: "Official update excerpt.",
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    await waitFor(() => {
+      // Wait one microtask cycle for state flush — link B must NOT display link A's answer.
+      expect(screen.queryByText("Answer strictly for link A.")).toBeNull();
+    });
+
+    // Switch back to link A — answer must be attached to link A, and its score must be unchanged.
+    const linkAButtons = screen.getAllByRole("button", {
+      name: /Shipping disruption in the Strait of Hormuz .* Higher shipping freight rates/i,
+    });
+    fireEvent.click(linkAButtons[linkAButtons.length - 1]);
+
+    await waitFor(() => {
+      expect(
+        screen.getAllByText("Answer strictly for link A.").length,
+      ).toBeGreaterThanOrEqual(1);
+    });
+    expect(screen.getAllByText("55 / 100").length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("handles 401 access code prompt and 502 error cleanly in AskLink", async () => {
+    window.sessionStorage.clear();
+    const saved = getSavedBakeryRun()!;
+    let call = 0;
+    const askFetcher = vi.fn(
+      (_request: AskRequest, _signal: AbortSignal, code: string) => {
+        void _request;
+        void _signal;
+        call += 1;
+        if (call === 1) {
+          return new Response(
+            JSON.stringify({ error: "access_code", message: "Denied" }),
+            { status: 401, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        expect(code).toBe("secret-123");
+        return new Response(
+          JSON.stringify({
+            error: "failed",
+            message: "We couldn't get an answer. Please try again in a minute.",
+          }),
+          { status: 502, headers: { "Content-Type": "application/json" } },
+        );
+      },
+    );
+
+    render(<RippleApp savedRun={saved} askFetcher={askFetcher} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open the saved example" }),
+    );
+
+    const chips = screen.getAllByRole("button", {
+      name: "What could offset this cost?",
+    });
+    fireEvent.click(chips[chips.length - 1]);
+
+    await waitFor(() => {
+      expect(
+        screen.getAllByText("Enter the access code to ask a question.").length,
+      ).toBeGreaterThanOrEqual(1);
+    });
+
+    const codeInputs = screen.getAllByLabelText("Access code");
+    fireEvent.change(codeInputs[codeInputs.length - 1], {
+      target: { value: "secret-123" },
+    });
+
+    const askBtns = screen.getAllByRole("button", { name: "Ask" });
+    fireEvent.click(askBtns[askBtns.length - 1]);
+
+    await waitFor(() => {
+      expect(
+        screen.getAllByText(
+          "We couldn't get an answer. Please try again in a minute.",
+        ).length,
+      ).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  it("shows waiting state for company cards while running and hides if none arrive by done", async () => {
+    let emitDone!: () => void;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder();
+        const push = (e: RippleStreamEvent) =>
+          controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`));
+        push({
+          type: "start",
+          id: "r-no-co",
+          startedAt: bakerySample.startedAt,
+          request: bakerySample.request,
+        });
+        emitDone = () => {
+          push({ type: "done" });
+          controller.close();
+        };
+      },
+    });
+    const fetcher = vi.fn(() => new Response(body, { status: 200 }));
+
+    render(<RippleApp runOptions={{ fetcher }} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use the bakery example" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Looking for listed companies…")).toBeTruthy();
+    });
+
+    emitDone();
+
+    await waitFor(() => {
+      expect(screen.queryByText("Looking for listed companies…")).toBeNull();
+    });
+    expect(
+      screen.queryByRole("heading", {
+        name: "Listed companies facing similar costs",
+      }),
+    ).toBeNull();
+  });
+
+  it("shows a company card that arrives before any links", async () => {
+    const saved = getSavedBakeryRun()!;
+    const fetcher = vi.fn(() =>
+      streamOf([
+        {
+          type: "start",
+          id: "r-co-first",
+          startedAt: saved.startedAt,
+          request: saved.request,
+        },
+        { type: "source", source: saved.sources[12] },
+        { type: "company", company: saved.companies[0] },
+        { type: "done" },
+      ]),
+    );
+
+    render(<RippleApp runOptions={{ fetcher }} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use the bakery example" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Patanjali Foods Limited")).toBeTruthy();
+    });
   });
 });
