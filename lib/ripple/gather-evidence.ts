@@ -19,7 +19,8 @@ const PAGE_LENGTH = 6_000;
 
 const SYSTEM = `You are a careful fact checker. You receive up to ${LINKS_PER_CALL} claims, each about one cause and
 one effect, and passages from web pages.
-For each claim, pick up to ${QUOTES_PER_LINK} quotes that bear directly on it. Judge each claim on its own.
+For each claim, look through every page and pick the best quote from each page that has one
+bearing directly on the claim, up to ${QUOTES_PER_LINK} quotes. Judge each claim on its own.
 Rules:
 - Copy each quote exactly, character for character, from one passage. Do not fix,
   shorten, join or translate it. Do not use "...".

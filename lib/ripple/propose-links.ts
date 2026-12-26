@@ -59,6 +59,9 @@ export interface ProposedMap {
   queries: Map<string, string>;
 }
 
+/** The second attempt is shorter, so that a slow day still leaves time for the evidence. */
+const ATTEMPT_LIMITS_MS = [25_000, 15_000];
+
 export async function proposeLinks(
   request: RippleRequest,
   summary: string,
@@ -74,10 +77,10 @@ export async function proposeLinks(
   };
 
   let system = SYSTEM;
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  for (const timeoutMs of ATTEMPT_LIMITS_MS) {
     let problem = "it was not in the agreed format";
     try {
-      const map = buildMap(await propose(system, input, signal), request.event);
+      const map = buildMap(await propose(system, input, timeoutMs, signal), request.event);
       if (map.nodes.some((node) => node.kind === "impact")) return map;
       problem =
         map.links.length === 0
@@ -94,8 +97,8 @@ export async function proposeLinks(
 }
 
 /** A little more thinking than usual, because this step shapes the whole map. */
-const propose = (system: string, input: object, signal?: AbortSignal) =>
-  generate({ system, input, schema: proposalShape, signal, thinking: "medium", timeoutMs: 30_000 });
+const propose = (system: string, input: object, timeoutMs: number, signal?: AbortSignal) =>
+  generate({ system, input, schema: proposalShape, signal, thinking: "medium", timeoutMs });
 
 interface Link {
   from: RippleNode;

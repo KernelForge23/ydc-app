@@ -137,8 +137,44 @@ describe("retrying and stopping", () => {
     const started = performance.now();
     const error = await failure(call({ timeoutMs: 40, signal: new AbortController().signal }));
     expect(error.code).toBe("timeout");
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
+  describe("a slow main model", () => {
+    const after = (ms: number, reply: () => Response): typeof fetch => (url, init) =>
+      Promise.race([hangs(url, init), new Promise<Response>((resolve) => setTimeout(() => resolve(reply()), ms))]);
+    const word = (text: string) => () => says(`{"word":"${text}"}`);
+    const signalOf = (index: number) => fetchMock.mock.calls[index][1]!.signal!;
+
+    it("is overtaken by the backup long before its time limit, and then stopped", async () => {
+      fetchMock.mockImplementationOnce(hangs).mockImplementationOnce(after(10, word("back")));
+      const started = performance.now();
+      expect(await call({ timeoutMs: 1_000 })).toEqual({ word: "back" });
+      expect(performance.now() - started).toBeLessThan(800);
+      expect(await models()).toEqual([main, backup]);
+      expect(signalOf(0).aborted).toBe(true);
+    });
+
+    it("still wins if it answers first", async () => {
+      fetchMock.mockImplementationOnce(after(150, word("main"))).mockImplementationOnce(hangs);
+      expect(await call({ timeoutMs: 250 })).toEqual({ word: "main" });
+      expect(signalOf(1).aborted).toBe(true);
+    });
+
+    it.each([["fails", () => fails(503)], ["gives a bad reply", () => says("no")]])(
+      "is waited for when the backup %s", async (_name, reply) => {
+        fetchMock.mockImplementationOnce(after(200, word("main"))).mockImplementationOnce(after(1, reply));
+        expect(await call({ timeoutMs: 300 })).toEqual({ word: "main" });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      });
+
+    it("does not bring in the backup when it is quick enough", async () => {
+      fetchMock.mockImplementation(after(20, word("main")));
+      expect(await call({ timeoutMs: 1_000 })).toEqual({ word: "main" });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("stops at once when the user leaves, during a call or a wait", async () => {

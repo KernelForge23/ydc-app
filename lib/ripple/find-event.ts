@@ -38,6 +38,8 @@ export interface EventFound {
 export interface FindEventOptions {
   signal?: AbortSignal;
   now?: Date;
+  /** Gets the reports as soon as they are found, before the summary is written. */
+  onReports?: (sources: Source[]) => void;
 }
 
 const SYSTEM = `You write a neutral summary of a news event for a small business owner.
@@ -51,7 +53,7 @@ const summaryShape = z.object({ summary: z.string(), sourceIds: z.array(z.string
 
 export async function findEvent(
   event: string,
-  { signal, now = new Date() }: FindEventOptions = {},
+  { signal, now = new Date(), onReports }: FindEventOptions = {},
 ): Promise<EventFound> {
   const reports = await findReports(event, signal, now);
   if (reports.length === 0) {
@@ -59,6 +61,8 @@ export async function findEvent(
       "We found too little recent news on this. Try naming the place or product.",
     );
   }
+
+  onReports?.(reports.map(({ source }) => source));
 
   const dated = reports.filter((report) => report.source.publishedAt).length;
   const notices: Notice[] = [];
