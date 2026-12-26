@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { mapLimit } from "./map-limit";
+import { limiter, mapLimit } from "./map-limit";
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -27,4 +27,25 @@ it("handles an empty list, few items, and a worker that throws straight away", a
   const [result] = await mapLimit([1], 1, () => { throw new Error("now"); });
   expect(result.status).toBe("rejected");
   await expect(mapLimit([1], 0, async () => 1)).rejects.toThrow(RangeError);
+});
+
+it("lets 4 tasks run at once, even when some fail", async () => {
+  const oneOfFew = limiter(4);
+  let running = 0;
+  let most = 0;
+  const results = await Promise.allSettled(
+    [...Array(12).keys()].map((n) =>
+      oneOfFew(async () => {
+        most = Math.max(most, ++running);
+        await pause(n % 3);
+        running--;
+        if (n % 5 === 0) throw new Error("no");
+        return n;
+      }),
+    ),
+  );
+  expect(most).toBe(4);
+  expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(9);
+  await expect(oneOfFew(async () => "free again")).resolves.toBe("free again");
+  expect(() => limiter(0)).toThrow(RangeError);
 });

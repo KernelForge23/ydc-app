@@ -132,7 +132,7 @@ const plain = (text: string) =>
   text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 
 /** A title for comparing, or null when it is too short to identify one story. */
-function plainTitle({ title, publisher, url }: Source): string | null {
+export function plainTitle({ title, publisher, url }: Source): string | null {
   const parts = title.split(/\s+[|–—-]\s+/);
   const names = [publisher, hostOf(url), hostOf(url).split(".")[0]].map((n) => plain(n).replaceAll(" ", ""));
   while (parts.length > 1) {

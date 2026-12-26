@@ -77,24 +77,59 @@ it.each([null, "", "not json", '{"word":5}', '{"word":"too long"}', '{"word":"cu
   });
 
 describe("retrying and stopping", () => {
-  it.each([500, 503, 504])("tries once more after %i", async (status) => {
-    fetchMock.mockImplementationOnce(async () => fails(status)).mockImplementationOnce(async () => says('{"word":"ok"}'));
-    expect(await call()).toEqual({ word: "ok" });
-    fetchMock.mockReset().mockImplementation(async () => fails(status));
-    expect((await failure(call())).status).toBe(status);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+  const models = async () =>
+    Promise.all(fetchMock.mock.calls.map(async ([url, init]) => (await new Request(url as Request, init).json()).model));
+  const main = "gemini-3.5-flash-lite";
+  const backup = "gemini-3.1-flash-lite";
+  const ok = async () => says('{"word":"ok"}');
+
+  it.each([500, 502, 503, 504, 429])("asks the backup at once after %i", async (status) => {
+    fetchMock.mockImplementationOnce(async () => fails(status)).mockImplementationOnce(ok);
+    const started = performance.now();
+    expect(await call({ retryWaitMs: 5_000 })).toEqual({ word: "ok" });
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(await models()).toEqual([main, backup]);
   });
 
-  it.each([[400, "http_error"], [403, "http_error"], [404, "http_error"], [429, "rate_limit"]])(
-    "does not retry %i", async (status, code) => {
-      fetchMock.mockImplementation(async () => fails(status));
-      expect(await failure(call())).toMatchObject({ code, status });
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-    });
-
-  it("tries once more after a dropped connection", async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed")).mockImplementationOnce(async () => says('{"word":"ok"}'));
+  it("asks the main model one last time when both are busy", async () => {
+    fetchMock.mockImplementationOnce(async () => fails(503)).mockImplementationOnce(async () => fails(503)).mockImplementationOnce(ok);
     expect(await call()).toEqual({ word: "ok" });
+    expect(await models()).toEqual([main, backup, main]);
+    fetchMock.mockReset().mockImplementation(async () => fails(503));
+    expect((await failure(call())).status).toBe(503);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not go back to a main model that is over its limit", async () => {
+    fetchMock.mockImplementation(async () => fails(429));
+    expect(await failure(call())).toMatchObject({ code: "rate_limit", status: 429 });
+    expect(await models()).toEqual([main, backup]);
+  });
+
+  it("still tries twice when the setting names the backup", async () => {
+    vi.stubEnv("GEMINI_MODEL", backup);
+    fetchMock.mockImplementation(async () => fails(503));
+    await failure(call());
+    expect(await models()).toEqual([backup, backup]);
+  });
+
+  it.each([400, 403, 404])("does not ask anyone again after %i", async (status) => {
+    fetchMock.mockImplementation(async () => fails(status));
+    expect(await failure(call())).toMatchObject({ code: "http_error", status });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks the backup after a dropped connection", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed")).mockImplementationOnce(ok);
+    expect(await call()).toEqual({ word: "ok" });
+  });
+
+  it("never takes longer than two time limits", async () => {
+    fetchMock.mockImplementationOnce(async () => fails(503)).mockImplementation(hangs);
+    const started = performance.now();
+    expect((await failure(call({ timeoutMs: 200 }))).code).toBe("timeout");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(performance.now() - started).toBeLessThan(700);
   });
 
   it("really stops a stuck call, even when the caller has a signal", async () => {
@@ -116,13 +151,13 @@ describe("retrying and stopping", () => {
 
     fetchMock.mockReset().mockImplementation(async () => fails(503));
     const second = new AbortController();
-    const waiting = failure(call({ signal: second.signal, retryWaitMs: 60_000 }));
+    const waiting = failure(call({ signal: second.signal, retryWaitMs: 60_000, timeoutMs: 60_000 }));
     setTimeout(() => second.abort(), 50);
     expect((await waiting).code).toBe("cancelled");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
 
     expect((await failure(call({ signal: AbortSignal.abort() }))).code).toBe("cancelled");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("never repeats the key or the reply in an error", async () => {

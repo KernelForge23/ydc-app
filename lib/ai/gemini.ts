@@ -2,6 +2,8 @@ import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
+/** Steps in when the main model is busy or over its limit. It has a limit of its own. */
+const BACKUP_MODEL = "gemini-3.1-flash-lite";
 const RETRY_STATUSES = new Set([500, 502, 503, 504]);
 
 /** Added to every system text, because the input holds text from web pages. */
@@ -36,14 +38,18 @@ export interface GenerateInput<T> {
   /** The reply's shape. Keep it flat. Gemini ignores length limits, but we check them. */
   schema: z.ZodType<T>;
   signal?: AbortSignal;
-  /** For each of the two attempts. */
+  /** For each attempt. All attempts together get twice this. */
   timeoutMs?: number;
+  /** Before the main model is asked again. */
   retryWaitMs?: number;
   /** More thinking gives better reasoning, but takes longer. */
   thinking?: "low" | "medium" | "high";
 }
 
-/** Asks Gemini once, and once more if it is busy, slow or unreachable. */
+/**
+ * Asks the main model. If it is busy, slow, unreachable or over its limit, asks the
+ * backup at once, and then the main model one last time if there is time left.
+ */
 export async function generate<T>({
   system,
   input,
@@ -59,8 +65,15 @@ export async function generate<T>({
 
   const jsonSchema = { ...z.toJSONSchema(schema), $schema: undefined };
 
-  for (let attempt = 1; ; attempt++) {
-    const limit = AbortSignal.timeout(timeoutMs);
+  const main = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+  const models = main === BACKUP_MODEL ? [main, main] : [main, BACKUP_MODEL, main];
+  const deadline = performance.now() + 2 * timeoutMs;
+  let overLimit = false;
+
+  for (let attempt = 0; ; attempt++) {
+    const model = models[attempt];
+    const timeLeft = Math.max(1, Math.ceil(deadline - performance.now()));
+    const limit = AbortSignal.timeout(Math.min(timeoutMs, timeLeft));
     const stop = signal ? AbortSignal.any([signal, limit]) : limit;
     // The library copies its request, and Node can then lose a signal given to the
     // library: the call hangs for minutes. Giving ours straight to fetch always works.
@@ -72,7 +85,7 @@ export async function generate<T>({
     try {
       const interaction = await client.interactions.create(
         {
-          model: process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL,
+          model,
           system_instruction: `${system.trim()}\n${DATA_RULE}`,
           input: JSON.stringify(input),
           store: false,
@@ -94,9 +107,16 @@ export async function generate<T>({
     const mayRetry =
       failure.code === "timeout" ||
       failure.code === "network" ||
+      failure.code === "rate_limit" ||
       (failure.status !== null && RETRY_STATUSES.has(failure.status));
-    if (!mayRetry || attempt === 2) throw failure;
-    await wait(retryWaitMs, signal);
+    if (model === main && failure.code === "rate_limit") overLimit = true;
+
+    const next = models[attempt + 1];
+    const waitMs = next === main ? retryWaitMs : 0;
+    const isTooLate = performance.now() + waitMs >= deadline;
+    // Asking again within the same minute can't help a model that is over its limit.
+    if (!mayRetry || !next || isTooLate || (next === main && overLimit)) throw failure;
+    if (waitMs > 0) await wait(waitMs, signal);
     if (signal?.aborted) throw new AiError("cancelled");
   }
 }
