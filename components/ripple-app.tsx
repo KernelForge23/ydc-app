@@ -15,6 +15,7 @@ import {
   RunStatus,
   classifyRunFailure,
 } from "@/components/run-status";
+import { WhatIf } from "@/components/what-if";
 import { getAccessCode, setAccessCode } from "@/lib/client/access-code";
 import {
   formatSavedRunDate,
@@ -119,6 +120,7 @@ export function RippleApp({
   const [accessCodeValue, setAccessCodeValue] = useState<string | null>(null);
   const [codeBoxKeptOpen, setCodeBoxKeptOpen] = useState(false);
   const [askEntries, setAskEntries] = useState<Record<string, AskEntry>>({});
+  const [calculatorSession, setCalculatorSession] = useState(0);
   const evidenceContainerRef = useRef<HTMLDivElement>(null);
   const mapWrapperRef = useRef<HTMLDivElement>(null);
   const accessCodeInputRef = useRef<HTMLInputElement>(null);
@@ -313,6 +315,7 @@ export function RippleApp({
   function handleStart(request: RippleRequest) {
     abortAllAsks();
     setAskEntries({});
+    setCalculatorSession((n) => n + 1);
     setIsShowingSaved(false);
     setLastRequest(request);
     setUserSelectedLinkId(null);
@@ -329,6 +332,7 @@ export function RippleApp({
     if (!lastRequest) return;
     abortAllAsks();
     setAskEntries({});
+    setCalculatorSession((n) => n + 1);
     setIsShowingSaved(false);
     setUserSelectedLinkId(null);
     setHasUserSelected(false);
@@ -343,6 +347,7 @@ export function RippleApp({
     // Cancel and clear any live run and answers so saved and live state never mix.
     abortAllAsks();
     setAskEntries({});
+    setCalculatorSession((n) => n + 1);
     reset();
     setLastRequest(null);
     setUserSelectedLinkId(null);
@@ -353,6 +358,7 @@ export function RippleApp({
   function handleNewEvent() {
     abortAllAsks();
     setAskEntries({});
+    setCalculatorSession((n) => n + 1);
     setIsShowingSaved(false);
     setLastRequest(null);
     setUserSelectedLinkId(null);
@@ -713,6 +719,13 @@ export function RippleApp({
               sources={activeRun?.sources ?? []}
               isRunning={effectivePhase === "running"}
             />
+
+            {activeRequest ? (
+              <WhatIf
+                key={calculatorSession}
+                initialPurchases={activeRequest.purchases}
+              />
+            ) : null}
           </div>
         )}
       </main>

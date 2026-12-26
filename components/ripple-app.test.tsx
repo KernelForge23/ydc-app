@@ -558,3 +558,43 @@ describe("RippleApp B10 company cards and ask flow", () => {
     });
   });
 });
+
+describe("RippleApp B11 what-if calculator", () => {
+  it("loads purchase names from the saved run with empty rupee boxes and resets on Try your own event", () => {
+    const saved = getSavedBakeryRun()!;
+    render(<RippleApp savedRun={saved} />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open the saved example" }),
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "What-if calculator" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Your own numbers. This is not a forecast."),
+    ).toBeTruthy();
+
+    const oilInput = screen.getByLabelText(
+      "Amount in rupees for Edible oil and fat",
+    ) as HTMLInputElement;
+    expect(oilInput.value).toBe("");
+    fireEvent.change(oilInput, { target: { value: "18" } });
+    expect(screen.getByText("₹18 = ₹18")).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Try your own event" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open the saved example" }),
+    );
+
+    expect(
+      (
+        screen.getByLabelText(
+          "Amount in rupees for Edible oil and fat",
+        ) as HTMLInputElement
+      ).value,
+    ).toBe("");
+  });
+});
