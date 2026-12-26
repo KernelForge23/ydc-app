@@ -6,7 +6,7 @@ A bakery owner in Pune reads that ships can't pass the Strait of Hormuz. Will co
 
 Ripple takes a news event and a small business, and draws a map of how one could affect the other. Every link in the map is checked against web sources. You can open the exact quote behind it, see what speaks against it, and see which links nobody could prove.
 
-<!-- PUBLIC LINK: add "**Try it:** https://..." here -->
+**Try it:** [ydc-app.vercel.app](https://ydc-app.vercel.app). The saved example is open to everyone. Live runs and questions need an access code.
 <!-- SCREENSHOT: add ![Ripple's map of the Hormuz disruption for a bakery](public/screenshot.png) here -->
 
 ## How it works
@@ -19,6 +19,8 @@ Ripple takes a news event and a small business, and draws a map of how one could
 6. **Suggest what to do.** You get up to three small steps for this week, based only on links that have evidence.
 
 Results appear as they arrive, usually starting within five seconds.
+
+You can also ask a question about any link, see listed companies that face similar costs, and try a percentage change on your own costs. That calculator uses only your numbers and is not a forecast.
 
 ## What each You.com API does
 

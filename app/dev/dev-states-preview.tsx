@@ -147,11 +147,11 @@ export function DevStatesPreview() {
   const current = EXAMPLES.find((item) => item.id === activeId) ?? EXAMPLES[0];
 
   return (
-    <section className="rounded-lg border border-line bg-card p-6 sm:p-8">
-      <h2 className="text-[18px] font-semibold leading-7 text-ink">
+    <section className="panel p-6">
+      <h2 className="title">
         Waiting, notice, and failure states
       </h2>
-      <p className="mt-2 text-[14px] leading-5 text-quiet">
+      <p className="mt-2 text-[16px] leading-6 text-quiet">
         Click any example below to preview its exact message and recovery
         controls.
       </p>
@@ -167,7 +167,7 @@ export function DevStatesPreview() {
             }}
             aria-pressed={item.id === activeId}
             className={[
-              "min-h-[36px] cursor-pointer rounded-lg border px-3 py-1 text-[14px] font-medium leading-5",
+              "min-h-[36px] cursor-pointer rounded-lg border px-3 py-1 text-[16px] font-medium leading-5",
               item.id === activeId
                 ? "border-accent bg-accent text-card"
                 : "border-line bg-card text-ink hover:border-accent",
@@ -182,7 +182,7 @@ export function DevStatesPreview() {
         {current.id === "too_little" ? (
           <p
             role="alert"
-            className="rounded-lg border border-caution bg-card p-4 text-[14px] font-medium leading-5 text-caution"
+            className="rounded-lg border border-caution bg-card p-4 text-[16px] font-medium leading-5 text-caution"
           >
             {FAILURE_MESSAGES.too_little_news} (Form keeps the user&apos;s
             answers.)
@@ -228,7 +228,7 @@ export function DevStatesPreview() {
         ) : null}
 
         {lastClickNote ? (
-          <p className="text-[14px] font-medium text-accent">{lastClickNote}</p>
+          <p className="text-[16px] font-medium text-accent">{lastClickNote}</p>
         ) : null}
       </div>
     </section>

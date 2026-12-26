@@ -14,11 +14,11 @@ describe("EventForm", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: "See how the news may affect your business",
+        name: "Find the route from the news to your business",
       }),
     ).toBeTruthy();
     expect(
-      screen.getByText("Every link comes with a source you can check."),
+      screen.getByText("Ripple shows how an event may reach the things you buy, and the quote behind each step."),
     ).toBeTruthy();
     expect(getField("News event")).toBeTruthy();
     expect(getField("Type of business")).toBeTruthy();
@@ -34,7 +34,7 @@ describe("EventForm", () => {
     fireEvent.change(getField("News event"), { target: { value: "   " } });
     fireEvent.change(getField("Type of business"), { target: { value: "" } });
     fireEvent.change(getField("City"), { target: { value: "  \t  " } });
-    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the route" }));
 
     expect(onSubmit).not.toHaveBeenCalled();
 
@@ -67,7 +67,7 @@ describe("EventForm", () => {
       target: { value: "Bakery" },
     });
     fireEvent.change(getField("City"), { target: { value: "Pune" } });
-    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the route" }));
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onSubmit).toHaveBeenCalledWith({
@@ -79,7 +79,7 @@ describe("EventForm", () => {
 
     const tooLong = "b".repeat(201);
     fireEvent.change(getField("News event"), { target: { value: tooLong } });
-    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the route" }));
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/200 characters or fewer/i)).toBeTruthy();
@@ -184,7 +184,7 @@ describe("EventForm", () => {
       target: { value: "Sugar" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the route" }));
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onSubmit).toHaveBeenCalledWith({
@@ -202,7 +202,7 @@ describe("EventForm", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Use the bakery example" }),
     );
-    const submitBtn = screen.getByRole("button", { name: "Show the ripple" });
+    const submitBtn = screen.getByRole("button", { name: "Show the route" });
     fireEvent.click(submitBtn);
     fireEvent.click(submitBtn);
 
@@ -231,7 +231,7 @@ describe("EventForm", () => {
     expect(screen.getByText(purchase)).toBeTruthy();
     expect(document.querySelector("b")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the route" }));
 
     expect(onSubmit).toHaveBeenCalledWith({
       event,
@@ -269,7 +269,7 @@ describe("EventForm", () => {
       screen.getByRole("button", { name: "Use the bakery example" }),
     );
     const purchaseInput = getField("Main purchases (optional)");
-    const submitBtn = screen.getByRole("button", { name: "Show the ripple" });
+    const submitBtn = screen.getByRole("button", { name: "Show the route" });
 
     // 6th item left in box on submit is refused
     fireEvent.change(purchaseInput, { target: { value: "Yeast" } });

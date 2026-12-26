@@ -19,7 +19,8 @@ describe("RippleMap", () => {
     expect(screen.getByText("Event")).toBeTruthy();
     expect(screen.getAllByText("Your cost")).toHaveLength(2);
     expect(screen.getAllByText("up")).toHaveLength(4);
-    expect(screen.getByText("unclear")).toBeTruthy();
+    // An event happens. It does not go up or down.
+    expect(screen.queryByText("unclear")).toBeNull();
 
     const disputedBtn = screen.getByRole("button", {
       name: "Freight and fuel costs to Imported edible oil cost. Disputed, score 83. Open evidence.",

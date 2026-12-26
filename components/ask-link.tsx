@@ -100,22 +100,17 @@ export function AskLink({
     .join(" ");
 
   return (
-    <section
-      aria-labelledby={`${reactId}-ask-heading`}
-      className="flex min-w-0 flex-col gap-2"
-    >
-      <h3
-        id={`${reactId}-ask-heading`}
-        className="text-[14px] font-semibold leading-5 text-ink"
-      >
-        Ask about this link
-      </h3>
-
-      <p id={hintId} className="text-[14px] leading-5 text-quiet">
-        {isSavedExample
-          ? "Asking sends a live question and needs the access code."
-          : "Answers come from public web sources and never change the link score."}
-      </p>
+    <section aria-labelledby={`${reactId}-ask-heading`} className="flex min-w-0 flex-col gap-4">
+      <div>
+        <h3 id={`${reactId}-ask-heading`} className="text-[20px] font-extrabold leading-7 tracking-tight">
+          Ask about this link
+        </h3>
+        <p id={hintId} className="mt-0.5 text-[16px] leading-6 text-quiet">
+          {isSavedExample
+            ? "Asking sends a live question and needs the access code."
+            : "Answers come from public web sources and never change the link score."}
+        </p>
+      </div>
 
       <div className="flex flex-wrap gap-2">
         {EXAMPLE_QUESTIONS.map((sample) => (
@@ -127,48 +122,46 @@ export function AskLink({
               setQuestion(sample);
               submitText(sample);
             }}
-            className="min-h-[44px] cursor-pointer rounded-lg border border-line bg-page px-2 py-1 text-left text-[14px] font-medium leading-5 text-accent hover:border-accent disabled:opacity-60 min-[900px]:min-h-[36px]"
+            className="min-h-[44px] cursor-pointer rounded-full border-2 border-line px-4 pb-1.5 pt-2 text-left text-[16px] font-semibold leading-5 text-accent transition-colors hover:border-accent hover:bg-sky disabled:opacity-60"
           >
             {sample}
           </button>
         ))}
       </div>
 
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-2">
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-3">
         <label htmlFor={inputId} className="sr-only">
           Question about this link
         </label>
-        <input
-          id={inputId}
-          type="text"
-          value={question}
-          disabled={isLoading}
-          onChange={(e) => {
-            setQuestion(e.target.value);
-            if (validationError) setValidationError(null);
-          }}
-          placeholder="Ask a question (up to 200 characters)"
-          aria-invalid={Boolean(validationError)}
-          aria-describedby={describedBy}
-          className="min-h-[44px] w-full rounded-lg border border-field bg-card px-4 py-2 text-[16px] leading-6 text-ink placeholder:text-quiet disabled:opacity-60"
-        />
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            id={inputId}
+            type="text"
+            value={question}
+            disabled={isLoading}
+            onChange={(e) => {
+              setQuestion(e.target.value);
+              if (validationError) setValidationError(null);
+            }}
+            placeholder="Your question, up to 200 characters"
+            aria-invalid={Boolean(validationError)}
+            aria-describedby={describedBy}
+            className="field min-w-0 flex-1"
+          />
+          <button type="submit" disabled={isLoading} className="btn btn-blue shrink-0 self-start">
+            {isLoading ? "Asking…" : "Ask"}
+          </button>
+        </div>
 
         {validationError ? (
-          <p
-            id={errorId}
-            role="alert"
-            className="text-[14px] font-medium leading-5 text-caution"
-          >
+          <p id={errorId} role="alert" className="text-[16px] font-semibold leading-6 text-caution">
             {validationError}
           </p>
         ) : null}
 
         {entry?.needsAccessCode ? (
-          <div className="flex flex-col gap-1">
-            <label
-              htmlFor={codeId}
-              className="text-[14px] font-medium leading-5 text-ink"
-            >
+          <div className="flex max-w-sm flex-col gap-1.5">
+            <label htmlFor={codeId} className="font-bold">
               Access code
             </label>
             <input
@@ -179,78 +172,55 @@ export function AskLink({
               value={accessCode}
               onChange={(e) => onAccessCodeChange(e.target.value)}
               placeholder="Enter access code"
-              className="min-h-[44px] w-full rounded-lg border border-field bg-card px-4 py-2 text-[16px] leading-6 text-ink placeholder:text-quiet"
+              className="field"
             />
           </div>
         ) : null}
-
-        <button
-          type="submit"
-          disabled={isLoading}
-          className="min-h-[44px] self-start cursor-pointer rounded-lg bg-accent px-4 py-2 text-[14px] font-semibold text-card hover:opacity-95 disabled:opacity-60"
-        >
-          {isLoading ? "Asking…" : "Ask"}
-        </button>
       </form>
 
       {entry?.status === "error" && entry.error ? (
         <p
           role="alert"
-          className="rounded-lg border border-caution bg-page p-4 text-[14px] font-medium leading-5 text-caution"
+          className="rounded-xl border-2 border-caution/40 p-4 text-[16px] font-semibold leading-6 text-caution"
         >
           {entry.error}
         </p>
       ) : null}
 
       {entry?.status === "answered" && entry.answer ? (
-        <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-line bg-page p-4">
-          <p className="break-words text-[14px] font-medium leading-5 text-quiet">
-            Q: {entry.question}
-          </p>
+        <div className="flex min-w-0 flex-col gap-3 rounded-xl bg-page p-5">
+          <p className="break-words text-[16px] font-bold leading-6">Q: {entry.question}</p>
 
           {entry.answer.sources.length === 0 ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-lg border border-caution bg-card px-2 py-0.5 text-[14px] font-semibold leading-5 text-caution">
-                Unsourced
-              </span>
-              <span className="text-[14px] leading-5 text-quiet">
-                Treat this as a starting point, not a fact.
-              </span>
-            </div>
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[16px] leading-6 text-quiet">
+              <span className="sign bg-caution px-2.5 py-0.5 text-[15px]">Unsourced</span>
+              <span>Treat this as a starting point, not a fact.</span>
+            </p>
           ) : null}
 
-          <p className="break-words whitespace-pre-wrap text-[14px] leading-5 text-ink">
-            {entry.answer.text}
-          </p>
+          <p className="break-words whitespace-pre-wrap">{entry.answer.text}</p>
 
           {entry.answer.sources.length > 0 ? (
-            <ul className="flex flex-col gap-2 border-t border-line pt-2 text-[14px] leading-5">
+            <ul className="flex flex-col gap-3 border-t border-line pt-3 text-[16px] leading-6">
               {entry.answer.sources.map((src, idx) => {
                 const safeUrl = getSafeWebUrl(src.url);
                 return (
                   <li key={`${src.url}-${idx}`} className="min-w-0">
                     {safeUrl ? (
-                      <a
-                        href={safeUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="break-words font-medium text-accent underline underline-offset-2 hover:opacity-85"
-                      >
+                      <a href={safeUrl} target="_blank" rel="noopener noreferrer" className="text-link">
                         {src.title || safeUrl}
                       </a>
                     ) : (
-                      <span className="break-words text-ink">
-                        {src.title || "Source link unavailable"}
-                      </span>
+                      <span className="break-words">{src.title || "Source link unavailable"}</span>
                     )}
-                    {src.excerpt ? (
-                      <p className="break-words text-quiet">{src.excerpt}</p>
-                    ) : null}
+                    {src.excerpt ? <p className="break-words text-quiet">{src.excerpt}</p> : null}
                   </li>
                 );
               })}
             </ul>
           ) : null}
+
+          <p className="text-[16px] leading-6 text-quiet">Answer by You.com, not checked by Ripple.</p>
         </div>
       ) : null}
     </section>

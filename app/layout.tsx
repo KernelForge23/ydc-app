@@ -1,30 +1,33 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Overpass } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+const overpass = Overpass({
+  variable: "--font-overpass",
+  // "latin-ext" holds the rupee sign.
+  subsets: ["latin", "latin-ext"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+const title = "Ripple: from the news to your costs";
+const description =
+  "Trace a news event to the things your business buys, and see the quote behind each step.";
 
 export const metadata: Metadata = {
-  title: "Ripple",
-  description:
-    "See how a news event may affect your business, with a source behind every link.",
+  title,
+  description,
+  openGraph: { title, description, type: "website" },
 };
+
+export const viewport: Viewport = { themeColor: "#12309a" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en-IN"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      data-scroll-behavior="smooth"
+      className={`${overpass.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col bg-page font-sans text-[16px] leading-6 text-ink">
+      <body className="flex min-h-full flex-col bg-page font-sans text-[17px] leading-[26px] text-ink">
         {children}
       </body>
     </html>

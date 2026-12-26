@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronIcon } from "@/components/icons";
 import type { Notice } from "@/lib/ripple/types";
 
 export interface NoticeListProps {
@@ -18,23 +19,19 @@ export function NoticeList({ notices }: NoticeListProps) {
 
   if (notices.length === 1) {
     return (
-      <p
-        role="note"
-        className="rounded-lg border border-line bg-page px-4 py-2 text-[14px] leading-5 text-quiet"
-      >
+      <p role="note" className="note">
         {notices[0].message}
       </p>
     );
   }
 
   return (
-    <details
-      className="rounded-lg border border-line bg-page px-4 py-1 text-[14px] leading-5 text-quiet"
-    >
-      <summary className="flex min-h-[44px] cursor-pointer items-center font-medium text-ink min-[900px]:min-h-[32px]">
-        {notices.length} notes about this map
+    <details className="fold note py-1">
+      <summary className="flex min-h-[44px] cursor-pointer items-center gap-1.5 font-bold text-ink">
+        <ChevronIcon className="fold-arrow h-4 w-4" />
+        <span>{notices.length} notes about this map</span>
       </summary>
-      <ul className="mt-2 flex list-disc flex-col gap-1 border-t border-line pt-2 pl-6">
+      <ul className="flex list-disc flex-col gap-1.5 pb-3 pl-6">
         {notices.map((notice) => (
           <li key={notice.id} className="break-words">
             {notice.message}
