@@ -2,6 +2,7 @@ import { z } from "zod";
 import { generate } from "../ai/gemini";
 import { search, type SearchResult } from "../you/search";
 import { markCopies, toSource } from "./sources";
+import { shorten } from "./text";
 import type { Notice, Source } from "./types";
 
 const ENOUGH_DATED = 3;
@@ -185,10 +186,6 @@ const wordsIn = (text: string) =>
 function fromReport(reports: Report[]): Summary {
   const report =
     closestTo(reports.filter(({ description }) => description.trim())) ?? reports[0];
-  const text = (report.description.trim() || report.source.title).replace(/\s+/g, " ");
-  const summary =
-    text.length <= MAX_SUMMARY
-      ? text
-      : `${text.slice(0, MAX_SUMMARY - 1).replace(/\s+\S*$/, "")}…`;
+  const summary = shorten(report.description.trim() || report.source.title, MAX_SUMMARY);
   return { summary, summarySourceIds: [report.source.id], writtenBy: "report" };
 }

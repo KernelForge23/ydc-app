@@ -39,6 +39,8 @@ export interface GenerateInput<T> {
   /** For each of the two attempts. */
   timeoutMs?: number;
   retryWaitMs?: number;
+  /** More thinking gives better reasoning, but takes longer. */
+  thinking?: "low" | "medium" | "high";
 }
 
 /** Asks Gemini once, and once more if it is busy, slow or unreachable. */
@@ -49,6 +51,7 @@ export async function generate<T>({
   signal,
   timeoutMs = 15_000,
   retryWaitMs = 1_000,
+  thinking = "low",
 }: GenerateInput<T>): Promise<T> {
   if (signal?.aborted) throw new AiError("cancelled");
   const key = process.env.GEMINI_API_KEY?.trim();
@@ -73,7 +76,7 @@ export async function generate<T>({
           system_instruction: `${system.trim()}\n${DATA_RULE}`,
           input: JSON.stringify(input),
           store: false,
-          generation_config: { thinking_level: "low" },
+          generation_config: { thinking_level: thinking },
           response_format: { type: "text", mime_type: "application/json", schema: jsonSchema },
         },
         { maxRetries: 0 },
