@@ -7,15 +7,15 @@ import { findAddress } from "./challenge";
 import { chooseFullPage } from "./page-text";
 import { cleanText, MAX_QUOTE, MIN_QUOTE, quoteIsOnPage } from "./quote-check";
 import { plainAddress, toSource } from "./sources";
-import { ADDRESS, PROMISE, shorten } from "./text";
+import { ADDRESS, PROMISE } from "./text";
 import type { CompanyCard, RippleRequest, Source } from "./types";
 
 const MOST_CARDS = 3;
 /** More than we show, because some do not pass the checks. */
 const MOST_COMPANIES = 4;
-const MAX_EXPOSURE = 240;
 const MAX_NAME = 80;
-const TIME_LIMIT_MS = 90_000;
+/** Good answers came within 55 seconds in our tests, and the end of the run waits for this. */
+const TIME_LIMIT_MS = 70_000;
 const MAX_QUERY = 380;
 
 const companiesShape = z.object({
@@ -49,9 +49,12 @@ export const wantsCompanies = (): boolean =>
   process.env.RIPPLE_COMPANIES?.trim().toLowerCase() !== "off";
 
 /**
- * Up to 3 listed companies that face the same costs. The sentence on a card is You.com's own
- * summary, not a quote. Behind it is a quote that we find word for word on a page that names
- * the company, and a search that shows its stock code. It may give fewer cards, or none.
+ * Up to 3 listed companies that face the same costs. The sentence on a card is a quote, word
+ * for word, from a page that names the company. A search must also show its stock code. It may
+ * give fewer cards, or none.
+ *
+ * You.com's own sentence about a company is never shown. In our tests it once gave the stock
+ * left in the warehouse as what the company had bought, and once added products to the quote.
  */
 export async function findCompanies(
   request: RippleRequest,
@@ -72,9 +75,8 @@ export async function findCompanies(
     chooseCompanies(content.companies, sources).map(async (company) => {
       const proof = await findProof(company, stop);
       if (!proof || !(await isListed(company, stop)) || stop.aborted) return;
-      const { name, exposure } = company;
       const source = toSource(proof, now);
-      const card = { id: `c-${found.length + 1}`, name, exposure, sourceIds: [source.id] };
+      const card = { id: `c-${found.length + 1}`, name: company.name, exposure: company.quote, sourceIds: [source.id] };
       found.push({ card, sources: [source] });
       onFound?.({ card, sources: [source] });
       // Three cards are enough, so the slower checks need not finish.
@@ -101,14 +103,23 @@ async function findProof(
       highlights.some((passage) => quoteIsOnPage(quote, passage)) &&
       isAboutIt(cleanText([title, description, ...highlights].join(" "))),
   );
-  const same = holding.find(({ url }) => plainAddress(url) === plainAddress(page.url));
-  if (same ?? holding[0]) return same ?? holding[0];
+  const read = async (url: string) => {
+    const opened = await extract(url, { signal }).catch(() => null);
+    return { title: opened?.title ?? "", text: chooseFullPage(opened, [], 0)?.passages[0] ?? "" };
+  };
+  const best = holding.find(({ url }) => plainAddress(url) === plainAddress(page.url)) ?? holding[0];
+  if (best) {
+    // A web page can change after Search saw it. If it opens, the quote must still be there.
+    const now = isPdf(best.url) ? "" : (await read(best.url)).text;
+    return !now || quoteIsOnPage(quote, now) ? best : null;
+  }
 
-  const opened = await extract(page.url, { signal }).catch(() => null);
-  const text = chooseFullPage(opened, [], 0)?.passages[0] ?? "";
+  const { title, text } = await read(page.url);
   if (!isAboutIt(text) || !quoteIsOnPage(quote, text)) return null;
-  return { url: page.url, title: page.title || opened!.title, description: "", highlights: [], pageAge: null };
+  return { url: page.url, title: page.title || title, description: "", highlights: [], pageAge: null };
 }
+
+const isPdf = (url: string) => /\.pdf$/i.test(new URL(url).pathname);
 
 /**
  * News often says only "Britannia", and AWL's report still uses its old name. Both are
@@ -147,7 +158,6 @@ export const showsCode = (text: string, code: string): boolean =>
 
 export interface ChosenCompany {
   name: string;
-  exposure: string;
   quote: string;
   stockCode: string;
   page: ResearchSource;
@@ -156,23 +166,21 @@ export interface ChosenCompany {
 /** Drops what breaks a rule before any page is paid for. */
 export function chooseCompanies(found: Found[], sources: ResearchSource[]): ChosenCompany[] {
   const chosen: ChosenCompany[] = [];
-  for (const { name: rawName, stock_code, exposure: raw, quote: rawQuote, quote_url } of found) {
+  for (const { name: rawName, stock_code, exposure, quote: rawQuote, quote_url } of found) {
     const name = cleanText(rawName);
-    const exposure = fitSentences(cleanText(raw));
     const page = findAddress(quote_url, sources);
     const stockCode = readCode(stock_code);
     const quote = pickSentence(rawQuote, exposure);
-    if (!name || name.length > MAX_NAME || !exposure || !stockCode || !page || !quote) continue;
-    if ([ADVICE, PROMISE, ADDRESS, MONEY].some((rule) => rule.test(`${name} ${raw}`))) continue;
-    if (!holdsNumbers(quote, exposure)) continue;
+    if (!name || name.length > MAX_NAME || !stockCode || !page || !quote) continue;
+    if ([ADVICE, PROMISE, ADDRESS].some((rule) => rule.test(`${name} ${quote}`))) continue;
     if (chosen.some((other) => namesOf(other.name).some((one) => namesOf(name).includes(one)))) continue;
-    chosen.push({ name, exposure, quote, stockCode, page });
+    chosen.push({ name, quote, stockCode, page });
     if (chosen.length === MOST_COMPANIES) break;
   }
   return chosen;
 }
 
-/** Research may copy a whole paragraph. The sentence closest to the card is the one to prove. */
+/** Research may copy a whole paragraph. The sentence closest to its own summary is the one to show. */
 function pickSentence(quote: string, exposure: string): string | null {
   const wanted = wordsOf(exposure);
   const shared = (text: string) => wordsOf(text).intersection(wanted).size;
@@ -190,12 +198,6 @@ const wordsOf = (text: string) =>
 const readCode = (code: string | null): string | null =>
   code?.replace(/\b(?:NSE|BSE|code|symbol)\b/gi, " ").match(/[A-Z\d][A-Z\d&-]{1,14}/)?.[0] ?? null;
 
-/**
- * Amounts are left out. In one test the amount was really in the report, but it was what was
- * left in the warehouse and not, as the sentence said, what the company had bought.
- */
-const MONEY = /[₹$€£]|\b(?:rs|inr|usd|rupees?|dollars?|crores?|lakhs?)\b/i;
-
 /** What is said about shares, not about goods: a company may buy oil and hold stock of it. */
 const ADVICE = new RegExp(
   [
@@ -209,13 +211,6 @@ const ADVICE = new RegExp(
   ].join("|"),
   "i",
 );
-
-/** As many whole sentences as fit, so that a cut never changes what a sentence says. */
-function fitSentences(text: string): string {
-  if (text.length <= MAX_EXPOSURE) return text;
-  const end = [...text.slice(0, MAX_EXPOSURE + 1).matchAll(/[.!?](?=\s)/g)].at(-1)?.index;
-  return end ? text.slice(0, end + 1) : shorten(text, MAX_EXPOSURE);
-}
 
 const plainWords = (text: string) =>
   text
@@ -244,16 +239,3 @@ export function namesCompany(page: string, name: string): boolean {
   const text = ` ${plainWords(page)} `;
   return namesOf(name).some((one) => text.includes(` ${one} `));
 }
-
-/** Every number in the sentence must be in its quote, as a percentage if it is one. */
-export function holdsNumbers(quote: string, sentence: string): boolean {
-  const inQuote = numbersOf(quote);
-  return [...numbersOf(sentence)].every((number) => inQuote.has(number));
-}
-
-const numbersOf = (text: string) =>
-  new Set(
-    [...text.matchAll(/(\d+(?:,\d+)*(?:\.\d+)?)(\s*(?:%|per ?cent\b))?/gi)].map(
-      ([, number, percent]) => `${Number(number.replaceAll(",", ""))}${percent ? "%" : ""}`,
-    ),
-  );

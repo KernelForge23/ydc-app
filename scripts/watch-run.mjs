@@ -48,7 +48,7 @@ const show = {
   },
   action: ({ action }) => say("action", action.text),
   company: ({ company }) => {
-    say("company", `${company.name}: ${company.exposure}`);
+    say("company", `${company.name}: "${company.exposure}"`);
     for (const id of company.sourceIds) console.log(`${" ".repeat(20)}source: ${addresses.get(id)}`);
   },
   notice: ({ notice }) => say("notice", notice.message),

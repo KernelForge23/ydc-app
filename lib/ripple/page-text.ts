@@ -13,8 +13,10 @@ export interface PageText {
 }
 
 /**
- * Decides which text to trust for a page, or null when there is none. A missing page
- * can arrive as a success, so the full text must match what Search saw on the page.
+ * Decides which text to trust for a page, or null when there is none. When the page opens,
+ * only the page counts: Search can still hold words that have since been removed from it,
+ * and a reader would look for them in vain. Search's passages count only when it can't be
+ * opened, which includes a missing page that arrives as a success.
  */
 export function choosePageText(
   page: ExtractedPage | null,
@@ -27,7 +29,7 @@ export function choosePageText(
 
   const isRealPage =
     text.length >= SHORTEST_PAGE &&
-    (found.length > 0 || (pieces.length === 0 && !looksLikeError(page?.title ?? "", text)));
+    (found.length > 0 || !looksLikeError(page?.title ?? "", text));
   if (isRealPage) return { excerpt: around(text, found, maxLength), passages: [text] };
 
   if (pieces.length === 0) return null;

@@ -15,10 +15,15 @@ describe("choosing a page's text", () => {
   it.each([
     ["no page", null],
     ["50 characters", page("x".repeat(50))],
-    ["a long page about something else", page(filler(60))],
     ["a long 404 page", page(`404 Page not found. ${filler(60)}`)],
   ])("falls back to the highlights with %s", (_name, given) => {
     expect(choosePageText(given, [seen], 6_000)?.passages).toEqual([seen]);
+  });
+
+  it("trusts a page that opens over older words that Search still holds", () => {
+    const { passages, excerpt } = choosePageText(page(filler(60)), [seen], 6_000)!;
+    expect(passages).toEqual([filler(60)]);
+    expect(excerpt).not.toContain(seen);
   });
 
   it("without highlights, accepts a real page and drops an error page", () => {

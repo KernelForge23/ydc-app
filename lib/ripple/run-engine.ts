@@ -12,6 +12,11 @@ import { usableLinks, writeActions } from "./write-actions";
 
 const TIME_LIMIT_MS = 110_000;
 
+interface StepOptions {
+  signal: AbortSignal;
+  now: Date;
+}
+
 const steps = { findEvent, proposeLinks, gatherEvidence, challengeLinks, writeActions, findCompanies };
 export type EngineSteps = typeof steps;
 
@@ -73,30 +78,32 @@ export async function runEngine(
     sendWork({ type: "summary", text: found.summary, sourceIds: found.summarySourceIds });
     for (const notice of found.notices) sendWork({ type: "notice", notice });
 
+    // The news can say the opposite of what was typed, and then every step follows the news.
+    const about = { ...request, event: found.event };
     // Nothing waits for the companies, except the end of the run.
-    await Promise.all([drawMap(found.summary, options), wantsCompanies() && addCompanies(options)]);
+    await Promise.all([drawMap(about, found.summary, options), wantsCompanies() && addCompanies(about, options)]);
   }
 
   /** Extra cards beside the map. Without them the run is still complete. */
-  async function addCompanies(options: { signal: AbortSignal; now: Date }): Promise<void> {
+  async function addCompanies(about: RippleRequest, options: StepOptions): Promise<void> {
     const onFound = ({ card, sources: own }: FoundCompany) => {
       // A source that the map already uses may hold a date that this one lacks.
       for (const source of own) if (!sources.has(source.id)) sendWork({ type: "source", source });
       sendWork({ type: "company", company: card });
     };
-    await deps.findCompanies(request, { ...options, onFound }).catch((error: unknown) => {
+    await deps.findCompanies(about, { ...options, onFound }).catch((error: unknown) => {
       if (!stop.signal.aborted) logFailure("companies", error);
     });
   }
 
-  async function drawMap(summary: string, options: { signal: AbortSignal; now: Date }): Promise<void> {
-    const map = await deps.proposeLinks(request, summary, options);
+  async function drawMap(about: RippleRequest, summary: string, options: StepOptions): Promise<void> {
+    const map = await deps.proposeLinks(about, summary, options);
     for (const node of map.nodes) sendWork({ type: "node", node });
     for (const link of map.links) sendWork({ type: "link", link });
 
     // The sceptic starts at once, but its results wait until each link has its own label.
     const [challenge] = await Promise.all([
-      deps.challengeLinks(map, request, options).catch(carryOn("opposing evidence")),
+      deps.challengeLinks(map, about, options).catch(carryOn("opposing evidence")),
       deps.gatherEvidence(map, { ...options, send: sendWork }).then((evidence) => {
         failedLinks = evidence.failedLinks;
         if (evidence.isOutOfCredit) hasNoCredit = true;
@@ -112,7 +119,7 @@ export async function runEngine(
     const usable = usableLinks([...links.values()], eventId);
     if (usable.length === 0 || !isWorking) return;
     const actions = await deps
-      .writeActions(request, usable, [...sources.values()], options)
+      .writeActions(about, usable, [...sources.values()], options)
       .catch(carryOn("actions"));
     for (const action of actions ?? []) sendWork({ type: "action", action });
   }
