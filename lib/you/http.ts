@@ -61,7 +61,7 @@ export async function callYou<T>(
 ): Promise<T> {
   if (options.signal?.aborted) throw new YouError(api, "cancelled");
 
-  if (api !== "answer" && failsOnPurpose(api === "finance_research" ? "finance" : api)) {
+  if (failsOnPurpose(api === "finance_research" ? "finance" : api)) {
     throw new YouError(api, "failed_on_purpose");
   }
 

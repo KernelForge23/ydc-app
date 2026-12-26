@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { AiError } from "../ai/gemini";
 import { isOutOfCredit, YouError } from "../you/http";
 import { addOpposing, challengeLinks } from "./challenge";
+import { findCompanies, wantsCompanies, type FoundCompany } from "./companies";
 import { findEvent, StopRun } from "./find-event";
 import { gatherEvidence } from "./gather-evidence";
 import { proposeLinks } from "./propose-links";
@@ -11,7 +12,7 @@ import { usableLinks, writeActions } from "./write-actions";
 
 const TIME_LIMIT_MS = 110_000;
 
-const steps = { findEvent, proposeLinks, gatherEvidence, challengeLinks, writeActions };
+const steps = { findEvent, proposeLinks, gatherEvidence, challengeLinks, writeActions, findCompanies };
 export type EngineSteps = typeof steps;
 
 export interface EngineOptions {
@@ -40,6 +41,7 @@ export async function runEngine(
   let isOutOfTime = false;
   let isChallenged = false;
   let hasActions = false;
+  let hasCompanies = false;
   let hasNoCredit = false;
   let failedLinks = 0;
   let eventId = "";
@@ -53,6 +55,7 @@ export async function runEngine(
     if (event.type === "link") links.set(event.link.id, event.link);
     if (event.type === "node" && event.node.kind === "event") eventId = event.node.id;
     if (event.type === "action") hasActions = true;
+    if (event.type === "company") hasCompanies = true;
     if (event.type === "source") sources.set(event.source.id, event.source);
     emit(event);
   };
@@ -70,7 +73,24 @@ export async function runEngine(
     sendWork({ type: "summary", text: found.summary, sourceIds: found.summarySourceIds });
     for (const notice of found.notices) sendWork({ type: "notice", notice });
 
-    const map = await deps.proposeLinks(request, found.summary, options);
+    // Nothing waits for the companies, except the end of the run.
+    await Promise.all([drawMap(found.summary, options), wantsCompanies() && addCompanies(options)]);
+  }
+
+  /** Extra cards beside the map. Without them the run is still complete. */
+  async function addCompanies(options: { signal: AbortSignal; now: Date }): Promise<void> {
+    const onFound = ({ card, sources: own }: FoundCompany) => {
+      // A source that the map already uses may hold a date that this one lacks.
+      for (const source of own) if (!sources.has(source.id)) sendWork({ type: "source", source });
+      sendWork({ type: "company", company: card });
+    };
+    await deps.findCompanies(request, { ...options, onFound }).catch((error: unknown) => {
+      if (!stop.signal.aborted) logFailure("companies", error);
+    });
+  }
+
+  async function drawMap(summary: string, options: { signal: AbortSignal; now: Date }): Promise<void> {
+    const map = await deps.proposeLinks(request, summary, options);
     for (const node of map.nodes) sendWork({ type: "node", node });
     for (const link of map.links) sendWork({ type: "link", link });
 
@@ -148,6 +168,10 @@ export async function runEngine(
       notify("notice-actions", "There isn't enough evidence to suggest actions.");
     } else if (!hasActions) {
       notify("notice-actions", "We couldn't suggest actions on this run.");
+    }
+    // Without credit there is already a notice, and one cause gets only one.
+    if (wantsCompanies() && !hasCompanies && !hasNoCredit) {
+      notify("notice-companies", "Company details weren't available on this run.");
     }
     send({ type: "done" });
   }

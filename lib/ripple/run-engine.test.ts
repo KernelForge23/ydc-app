@@ -28,6 +28,7 @@ const fakes = (changes: Partial<EngineSteps> = {}): EngineSteps => ({
   },
   challengeLinks: async () => ({ opposing: new Map(), sources: [], quotes: {} }) as never,
   writeActions: async () => bakerySample.actions,
+  findCompanies: async () => [],
   ...changes,
 });
 
@@ -45,8 +46,12 @@ const notices = (events: RippleStreamEvent[]) =>
 const endings = (events: RippleStreamEvent[]) => events.filter(({ type }) => type === "done" || type === "error");
 
 let log: ReturnType<typeof vi.spyOn>;
-beforeEach(() => { log = vi.spyOn(console, "error").mockImplementation(() => {}); });
-afterEach(() => vi.restoreAllMocks());
+beforeEach(() => {
+  log = vi.spyOn(console, "error").mockImplementation(() => {});
+  // The map is tested on its own. "company cards" below switches the cards on.
+  vi.stubEnv("RIPPLE_COMPANIES", "off");
+});
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 describe("a full run", () => {
   it("sends valid events in the agreed order", async () => {
@@ -216,6 +221,120 @@ describe("actions and missing parts", () => {
     const events = await run(fakes({ findEvent: async () => { throw noCredit; } }));
     expect(types(events)).toEqual(["start", "error"]);
     expect(events[1]).toMatchObject({ message: expect.stringContaining("credit has run out") });
+  });
+});
+
+describe("company cards", () => {
+  const NOTICE = "Company details weren't available on this run.";
+  const report = { ...sources[0], id: "s-report", url: "https://example.com/report", publishedAt: null, originId: "s-report" };
+  const found = (own = [report]) => [
+    { card: { id: "c-1", name: "Test Oils Ltd", exposure: "It imports edible oil.", sourceIds: own.map(({ id }) => id) }, sources: own },
+  ];
+  /** A search that finds these cards after a while. */
+  const finds = (ms = 0, cards = found()): EngineSteps["findCompanies"] => async (_request, { onFound } = {}) => {
+    if (ms > 0) await after(ms, null);
+    cards.forEach((card) => onFound?.(card));
+    return cards;
+  };
+  const after = <T,>(ms: number, value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
+  const cards = (events: RippleStreamEvent[]) => types(events).filter((type) => type === "company").length;
+  beforeEach(() => vi.stubEnv("RIPPLE_COMPANIES", ""));
+
+  it("start after the summary, and only when there is news", async () => {
+    const findCompanies = vi.fn(finds());
+    await run(fakes({ findCompanies, findEvent: async () => { throw new StopRun("Too little news."); } }));
+    expect(findCompanies).not.toHaveBeenCalled();
+    await run(fakes({ findCompanies }));
+    expect(findCompanies).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["before", { findCompanies: finds(), proposeLinks: () => after(15, { nodes, links: waiting, queries: new Map() } as never) }],
+    ["between", { findCompanies: finds(15), challengeLinks: () => after(30, { opposing: new Map(), sources: [], quotes: {} } as never) }],
+    ["after", { findCompanies: finds(30) }],
+  ])("can arrive %s the links, always after their source", async (when, changes) => {
+    const events = await run(fakes(changes));
+    const at = types(events).indexOf("company");
+    expect(events.slice(0, at)).toContainEqual({ type: "source", source: report });
+    if (when === "before") expect(types(events).indexOf("node")).toBeGreaterThan(at);
+    if (when === "between") expect(types(events).indexOf("action")).toBeGreaterThan(at);
+    if (when === "after") expect(types(events).slice(-2)).toEqual(["company", "done"]);
+    expect([...lastLinks(events).values()]).toEqual(links);
+    expect(notices(events)).toEqual([]);
+    expect(types(events).at(-1)).toBe("done");
+  });
+
+  it("do not hold up the labels or the actions", async () => {
+    const events: RippleStreamEvent[] = [];
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const running = runEngine(request, {
+      emit: (event) => events.push(event),
+      deps: fakes({ findCompanies: async (...given) => { await gate; return finds()(...given); } }),
+    });
+    await tick();
+    expect(types(events).at(-1)).toBe("action");
+    release();
+    await running;
+    expect(types(events).slice(-3)).toEqual(["source", "company", "done"]);
+  });
+
+  it("keep the date of a source that the map already uses", async () => {
+    const undated = { ...sources[0], publishedAt: null };
+    const events = await run(fakes({ findCompanies: finds(10, found([undated])) }));
+    expect(events).not.toContainEqual({ type: "source", source: undated });
+    expect(cards(events)).toBe(1);
+  });
+
+  it.each([
+    ["fail", async () => { throw new YouError("finance_research", "timeout"); }],
+    ["are the only call without credit", async () => { throw new YouError("finance_research", "payment_required", 402); }],
+    ["find nothing that passes", async () => []],
+  ])("leave the map whole, with one notice, when they %s", async (_name, findCompanies) => {
+    const events = await run(fakes({ findCompanies }));
+    expect(notices(events)).toEqual([NOTICE]);
+    expect([...lastLinks(events).values()]).toEqual(links);
+    expect(types(events).filter((type) => type === "action")).toHaveLength(bakerySample.actions.length);
+    expect(endings(events)).toEqual([{ type: "done" }]);
+  });
+
+  it("cannot hold up the end of the run past its limit", async () => {
+    const started = performance.now();
+    const events = await run(fakes({ findCompanies: never }), { timeLimitMs: 40 });
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(notices(events)).toEqual([NOTICE]);
+    expect(endings(events)).toEqual([{ type: "done" }]);
+  });
+
+  it("show a card that is ready even when the rest of the search fails", async () => {
+    const findCompanies: EngineSteps["findCompanies"] = async (_request, { onFound } = {}) => {
+      onFound?.(found()[0]);
+      throw new YouError("finance_research", "timeout");
+    };
+    const events = await run(fakes({ findCompanies }));
+    expect(cards(events)).toBe(1);
+    expect(notices(events)).toEqual([]);
+  });
+
+  it("add no second notice when the credit has run out", async () => {
+    const noCredit = async () => { throw new YouError("research", "payment_required", 402); };
+    const events = await run(fakes({ findCompanies: noCredit, challengeLinks: noCredit }));
+    expect(notices(events)).toEqual(["Our search credit has run out, so parts of this map could not be checked."]);
+  });
+
+  it("do not turn a failed map into a finished one", async () => {
+    const events = await run(fakes({ findCompanies: finds(), proposeLinks: () => after(10, null).then(() => { throw new AiError("timeout"); }) }));
+    expect(cards(events)).toBe(1);
+    expect(endings(events)).toHaveLength(1);
+    expect(types(events).at(-1)).toBe("error");
+  });
+
+  it.each(["off", " OFF "])("are neither searched for nor missed when the setting is %j", async (setting) => {
+    vi.stubEnv("RIPPLE_COMPANIES", setting);
+    const findCompanies = vi.fn();
+    const events = await run(fakes({ findCompanies }));
+    expect(findCompanies).not.toHaveBeenCalled();
+    expect(notices(events)).toEqual([]);
   });
 });
 
