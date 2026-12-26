@@ -25,7 +25,7 @@ it.concurrent("finds evidence for the bakery map", async () => {
           return [`  ${stance === "supports" ? "FOR    " : "AGAINST"} (${directness}) "${quote}"`, `          ${publisher}, ${tier}, ${publishedAt ?? "no date"}: ${url}`];
         }),
       ]),
-      ...found.notices.map(({ message }) => `NOTICE  ${message}`),
+      `FAILED  ${found.failedLinks} links could not be checked`,
       `\nQUOTES  Gemini suggested ${suggested}, code kept ${kept}. Rejected: ${notOnPage} not on the page, ${unknown} unknown page or link, ${offTopic} off topic, ${extra} repeats.`,
       `TIME    first link after ${(first / 1000).toFixed(1)} s, all after ${((performance.now() - started) / 1000).toFixed(1)} s`,
     ].join("\n"),

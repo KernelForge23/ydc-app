@@ -1,5 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
+import { failsOnPurpose } from "../fail-switch";
 
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 /** Steps in when the main model is busy or over its limit. It has a limit of its own. */
@@ -17,7 +18,8 @@ export type AiErrorCode =
   | "rate_limit"
   | "network"
   | "http_error"
-  | "bad_reply";
+  | "bad_reply"
+  | "failed_on_purpose";
 
 /** Every failure from Gemini. Safe to log: it never holds the key or the reply. */
 export class AiError extends Error {
@@ -60,6 +62,7 @@ export async function generate<T>({
   thinking = "low",
 }: GenerateInput<T>): Promise<T> {
   if (signal?.aborted) throw new AiError("cancelled");
+  if (failsOnPurpose("gemini")) throw new AiError("failed_on_purpose");
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key || !/^[\x21-\x7e]+$/.test(key)) throw new AiError("not_configured");
 

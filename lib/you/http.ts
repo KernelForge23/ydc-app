@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { z } from "zod";
+import { failsOnPurpose } from "../fail-switch";
 
 const ADDRESS = {
   search: "https://ydc-index.io/v1/search",
@@ -35,6 +36,10 @@ export class YouError extends Error {
   }
 }
 
+/** With no credit left, every further call fails too, so there is no point in making it. */
+export const isOutOfCredit = (error: unknown): boolean =>
+  error instanceof YouError && error.status === 402;
+
 export interface CallOptions {
   /** Cancels the call, for example when the user leaves. */
   signal?: AbortSignal;
@@ -55,6 +60,10 @@ export async function callYou<T>(
   options: InternalOptions,
 ): Promise<T> {
   if (options.signal?.aborted) throw new YouError(api, "cancelled");
+
+  if (api !== "answer" && failsOnPurpose(api === "finance_research" ? "finance" : api)) {
+    throw new YouError(api, "failed_on_purpose");
+  }
 
   const cacheFile = cachePath(api, body, options.cacheDir);
   if (cacheFile) {

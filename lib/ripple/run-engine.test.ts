@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bakerySample } from "@/data/bakery-sample";
 import { AiError } from "../ai/gemini";
+import { YouError } from "../you/http";
 import { StopRun } from "./find-event";
 import { runEngine, type EngineSteps } from "./run-engine";
 import { streamEventSchema } from "./schema";
@@ -23,9 +24,10 @@ const fakes = (changes: Partial<EngineSteps> = {}): EngineSteps => ({
   gatherEvidence: async (_map, { send } = {}) => {
     for (const source of sources) send?.({ type: "source", source });
     for (const link of links) send?.({ type: "link", link });
-    return { links, sources, notices: [], quotes: {} } as never;
+    return { links, sources, failedLinks: 0, isOutOfCredit: false, quotes: {} } as never;
   },
   challengeLinks: async () => ({ opposing: new Map(), sources: [], quotes: {} }) as never,
+  writeActions: async () => bakerySample.actions,
   ...changes,
 });
 
@@ -38,6 +40,8 @@ async function run(deps: EngineSteps, options: { signal?: AbortSignal; timeLimit
 const types = (events: RippleStreamEvent[]) => events.map(({ type }) => type);
 const lastLinks = (events: RippleStreamEvent[]) =>
   new Map(events.flatMap((event) => (event.type === "link" ? [[event.link.id, event.link] as const] : [])));
+const notices = (events: RippleStreamEvent[]) =>
+  events.flatMap((event) => (event.type === "notice" ? [event.notice.message] : []));
 const endings = (events: RippleStreamEvent[]) => events.filter(({ type }) => type === "done" || type === "error");
 
 let log: ReturnType<typeof vi.spyOn>;
@@ -48,7 +52,7 @@ describe("a full run", () => {
   it("sends valid events in the agreed order", async () => {
     const events = await run(fakes());
     const order = types(events).filter((type, index, all) => type !== all[index - 1]);
-    expect(order).toEqual(["start", "source", "summary", "node", "link", "source", "link", "done"]);
+    expect(order).toEqual(["start", "source", "summary", "node", "link", "source", "link", "action", "done"]);
     for (const event of events) expect(streamEventSchema.safeParse(event).success).toBe(true);
     expect([...lastLinks(events).values()].some(({ status }) => status === "checking")).toBe(false);
   });
@@ -137,16 +141,81 @@ describe("opposing evidence", () => {
 
   it("keeps every label and says so when the search fails", async () => {
     const events = await run(fakes({ challengeLinks: async () => { throw new AiError("timeout"); } }));
+    expect(notices(events)).toEqual([NOTICE]);
     expect(types(events).slice(-2)).toEqual(["notice", "done"]);
-    expect(events.at(-2)).toMatchObject({ notice: { message: NOTICE } });
     expect([...lastLinks(events).values()]).toEqual(links);
   });
 
   it("says so when the time limit ends the search, and leaves finished links alone", async () => {
     const events = await run(fakes({ challengeLinks: never }), { timeLimitMs: 30 });
-    expect(types(events).slice(-2)).toEqual(["notice", "done"]);
-    expect(events.filter(({ type }) => type === "notice")).toMatchObject([{ notice: { message: NOTICE } }]);
+    expect(notices(events)).toEqual([NOTICE, "We couldn't suggest actions on this run."]);
     expect([...lastLinks(events).values()]).toEqual(links);
+  });
+});
+
+describe("actions and missing parts", () => {
+  const unproven = waiting.map((link) => ({ ...link, status: "unproven" as const }));
+  /** The evidence step when it could not check these many links. */
+  const gathers = (result: RippleLink[], failedLinks: number, isOutOfCredit = false): EngineSteps["gatherEvidence"] =>
+    async (_map, { send } = {}) => {
+      for (const source of sources) send?.({ type: "source", source });
+      for (const link of result) send?.({ type: "link", link });
+      return { links: result, sources, failedLinks, isOutOfCredit, quotes: {} } as never;
+    };
+  const noCredit = new YouError("research", "payment_required", 402);
+  const OPPOSING = "We couldn't look for opposing evidence on this run.";
+  const NO_CREDIT = "Our search credit has run out, so parts of this map could not be checked.";
+  const NOT_ENOUGH = "There isn't enough evidence to suggest actions.";
+
+  it("gives the actions only links they may use", async () => {
+    const writeActions = vi.fn<EngineSteps["writeActions"]>(async () => bakerySample.actions);
+    const events = await run(fakes({ writeActions }));
+    const given = writeActions.mock.calls[0][1];
+    expect(given.length).toBeGreaterThan(0);
+    expect(given.some(({ status }) => status === "unproven" || status === "checking")).toBe(false);
+    expect(types(events).slice(-3)).toEqual(["action", "action", "done"]);
+    expect(notices(events)).toEqual([]);
+  });
+
+  it("keeps the map when writing actions fails, or gives none", async () => {
+    for (const writeActions of [async () => { throw new AiError("timeout"); }, async () => []]) {
+      const events = await run(fakes({ writeActions }));
+      expect(notices(events)).toEqual(["We couldn't suggest actions on this run."]);
+      expect([...lastLinks(events).values()]).toEqual(links);
+      expect(types(events).at(-1)).toBe("done");
+    }
+  });
+
+  it("asks for no actions when nothing is proven", async () => {
+    const writeActions = vi.fn();
+    const events = await run(fakes({ gatherEvidence: gathers(unproven, 0), writeActions }));
+    expect(writeActions).not.toHaveBeenCalled();
+    expect(notices(events)).toEqual([NOT_ENOUGH]);
+  });
+
+  it("says how many links could not be checked", async () => {
+    expect(notices(await run(fakes({ gatherEvidence: gathers(links, 1) })))).toEqual(["We couldn't check 1 link on this run."]);
+    expect(notices(await run(fakes({ gatherEvidence: gathers(unproven, unproven.length) }))))
+      .toEqual([`We couldn't check ${unproven.length} links on this run.`, NOT_ENOUGH]);
+  });
+
+  it("survives several failures at once, with one last event", async () => {
+    const failing = async () => { throw new AiError("http_error", 503); };
+    const events = await run(fakes({ gatherEvidence: gathers(links, 2), challengeLinks: failing, writeActions: failing }));
+    expect(notices(events)).toEqual(["We couldn't check 2 links on this run.", OPPOSING, "We couldn't suggest actions on this run."]);
+    expect(endings(events)).toEqual([{ type: "done" }]);
+  });
+
+  it("gives one notice for the credit, not one for each call it stopped", async () => {
+    const challengeLinks = async () => { throw noCredit; };
+    expect(notices(await run(fakes({ gatherEvidence: gathers(unproven, 7, true), challengeLinks })))).toEqual([NO_CREDIT, NOT_ENOUGH]);
+    expect(notices(await run(fakes({ challengeLinks })))).toEqual([NO_CREDIT]);
+  });
+
+  it("explains it when the credit is gone before there is a map", async () => {
+    const events = await run(fakes({ findEvent: async () => { throw noCredit; } }));
+    expect(types(events)).toEqual(["start", "error"]);
+    expect(events[1]).toMatchObject({ message: expect.stringContaining("credit has run out") });
   });
 });
 
@@ -167,8 +236,9 @@ describe("the time limit", () => {
     await tick();
     expect(wasStopped).toBe(true);
     expect(events).toHaveLength(atEnd);
-    expect(types(events).slice(-3)).toEqual(["notice", "notice", "done"]);
-    expect(events.at(-3)).toMatchObject({ notice: { message: `We ran out of time on ${links.length - 1} links.` } });
+    expect(notices(events)).toHaveLength(3);
+    expect(notices(events)[0]).toMatch("We ran out of time on");
+    expect(events.find(({ type }) => type === "notice")).toMatchObject({ notice: { message: `We ran out of time on ${links.length - 1} links.` } });
     expect(endings(events)).toHaveLength(1);
     const final = [...lastLinks(events).values()];
     expect(final[0]).toEqual(links[0]);

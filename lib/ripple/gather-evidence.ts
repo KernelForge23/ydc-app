@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { generate } from "../ai/gemini";
 import { extract, type ExtractedPage } from "../you/extract";
+import { isOutOfCredit } from "../you/http";
 import { limiter } from "../you/map-limit";
 import { search, type SearchResult } from "../you/search";
 import { choosePageText, type PageText } from "./page-text";
@@ -8,7 +9,7 @@ import type { ProposedMap } from "./propose-links";
 import { cleanText, isNearCopy, quoteIsOnPage } from "./quote-check";
 import { scoreLink } from "./score";
 import { markCopies, plainTitle, toSource } from "./sources";
-import type { Evidence, Notice, RippleLink, RippleStreamEvent, Source } from "./types";
+import type { Evidence, RippleLink, RippleStreamEvent, Source } from "./types";
 
 const LINKS_AT_ONCE = 4;
 /** The free Gemini tier allows 15 calls a minute, so one call checks a few links. */
@@ -73,7 +74,10 @@ export interface EvidenceFound {
   links: RippleLink[];
   /** Only the sources that a kept quote names. */
   sources: Source[];
-  notices: Notice[];
+  /** How many links could not be checked, because a search or Gemini failed. */
+  failedLinks: number;
+  /** You.com refused a call because no credit is left. */
+  isOutOfCredit: boolean;
   quotes: QuoteCount;
 }
 
@@ -95,23 +99,27 @@ export async function gatherEvidence(
   { signal, now = new Date(), send = () => {} }: GatherOptions = {},
 ): Promise<EvidenceFound> {
   const quotes = noQuotes();
-  const failed = { search: 0, reading: 0 };
+  const failed = new Set<string>();
+  const credit: Credit = { isOut: false };
   const used = sourceBook(send);
   const withScore = (link: RippleLink): RippleLink => ({
     ...link,
     ...scoreLink(link.evidence, used.all(), now.toISOString()),
   });
   const oneOfFew = limiter(LINKS_AT_ONCE);
-  const readPage = pageReader(signal);
+  const readPage = pageReader(signal, credit);
 
   const pages = links.map((link) =>
-    oneOfFew(() => findPages(queries.get(link.id) ?? link.claim, readPage, signal, now)).catch(
-      (error: unknown) => {
+    oneOfFew(async () => {
+      try {
+        if (!credit.isOut) return await findPages(queries.get(link.id) ?? link.claim, readPage, signal, now);
+      } catch (error) {
         if (signal?.aborted) throw error;
-        failed.search++;
-        return [];
-      },
-    ),
+        if (isOutOfCredit(error)) credit.isOut = true;
+      }
+      failed.add(link.id);
+      return [];
+    }),
   );
 
   const groups = Array.from({ length: Math.ceil(links.length / LINKS_PER_CALL) }, (_, index) =>
@@ -120,14 +128,15 @@ export async function gatherEvidence(
   const finished = await Promise.all(
     groups.map(async (start) => {
       const group = links.slice(start, start + LINKS_PER_CALL);
-      const found = joinPages(await Promise.all(pages.slice(start, start + LINKS_PER_CALL)));
+      const own = await Promise.all(pages.slice(start, start + LINKS_PER_CALL));
+      const found = joinPages(own);
       let evidence: Evidence[][] = group.map(() => []);
       if (found.size > 0) {
         try {
           evidence = await findQuotes(group, queries, found, quotes, signal);
         } catch (error) {
           if (signal?.aborted) throw error;
-          failed.reading += group.length;
+          group.forEach(({ id }, index) => own[index].length > 0 && failed.add(id));
         }
       }
       if (signal?.aborted) throw signal.reason;
@@ -148,29 +157,35 @@ export async function gatherEvidence(
     return latest;
   });
 
-  const notices: Notice[] = [];
-  if (failed.search > 0) {
-    notices.push({ id: "notice-search", message: `The search failed for ${count(failed.search)}, so no evidence could be found there.` });
-  }
-  if (failed.reading > 0) {
-    notices.push({ id: "notice-reading", message: `The pages could not be checked for ${count(failed.reading)}, so no evidence is shown there.` });
-  }
-  for (const notice of notices) send({ type: "notice", notice });
-  return { links: scored, sources: used.all(), notices, quotes };
+  return {
+    links: scored,
+    sources: used.all(),
+    failedLinks: failed.size,
+    isOutOfCredit: credit.isOut,
+    quotes,
+  };
 }
 
-const count = (links: number) => (links === 1 ? "1 link" : `${links} links`);
+/** Shared by the calls of one run, so that the first refusal stops the rest. */
+interface Credit {
+  isOut: boolean;
+}
 
 type ReadPage = (source: Source) => Promise<ExtractedPage | null>;
 
 /** Fetches each page once in a run, however many links use it. */
-function pageReader(signal: AbortSignal | undefined): ReadPage {
+function pageReader(signal: AbortSignal | undefined, credit: Credit): ReadPage {
   const pages = new Map<string, Promise<ExtractedPage | null>>();
   return ({ id, url }) => {
     const known = pages.get(id);
     if (known) return known;
     // Without the page, the highlights from Search may still be enough.
-    const page = extract(url, { signal }).catch(() => null);
+    const page = credit.isOut
+      ? Promise.resolve(null)
+      : extract(url, { signal }).catch((error: unknown) => {
+          if (isOutOfCredit(error)) credit.isOut = true;
+          return null;
+        });
     pages.set(id, page);
     return page;
   };

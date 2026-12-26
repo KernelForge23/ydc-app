@@ -1,16 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { AiError } from "../ai/gemini";
-import { YouError } from "../you/http";
+import { isOutOfCredit, YouError } from "../you/http";
 import { addOpposing, challengeLinks } from "./challenge";
 import { findEvent, StopRun } from "./find-event";
 import { gatherEvidence } from "./gather-evidence";
 import { proposeLinks } from "./propose-links";
 import { streamEventSchema } from "./schema";
 import type { RippleLink, RippleRequest, RippleStreamEvent, Source } from "./types";
+import { usableLinks, writeActions } from "./write-actions";
 
 const TIME_LIMIT_MS = 110_000;
 
-const steps = { findEvent, proposeLinks, gatherEvidence, challengeLinks };
+const steps = { findEvent, proposeLinks, gatherEvidence, challengeLinks, writeActions };
 export type EngineSteps = typeof steps;
 
 export interface EngineOptions {
@@ -38,6 +39,10 @@ export async function runEngine(
   let isWorking = true;
   let isOutOfTime = false;
   let isChallenged = false;
+  let hasActions = false;
+  let hasNoCredit = false;
+  let failedLinks = 0;
+  let eventId = "";
 
   const send = (event: RippleStreamEvent) => {
     if (signal?.aborted) return;
@@ -46,6 +51,8 @@ export async function runEngine(
       return;
     }
     if (event.type === "link") links.set(event.link.id, event.link);
+    if (event.type === "node" && event.node.kind === "event") eventId = event.node.id;
+    if (event.type === "action") hasActions = true;
     if (event.type === "source") sources.set(event.source.id, event.source);
     emit(event);
   };
@@ -69,18 +76,33 @@ export async function runEngine(
 
     // The sceptic starts at once, but its results wait until each link has its own label.
     const [challenge] = await Promise.all([
-      deps.challengeLinks(map, request, options).catch((error: unknown) => {
-        if (!stop.signal.aborted) logFailure("opposing evidence", error);
-        return null;
+      deps.challengeLinks(map, request, options).catch(carryOn("opposing evidence")),
+      deps.gatherEvidence(map, { ...options, send: sendWork }).then((evidence) => {
+        failedLinks = evidence.failedLinks;
+        if (evidence.isOutOfCredit) hasNoCredit = true;
       }),
-      deps.gatherEvidence(map, { ...options, send: sendWork }),
     ]);
-    if (!challenge || !isWorking) return;
-    const changed = addOpposing(challenge, [...links.values()], [...sources.values()], now);
-    for (const source of changed.sources) sendWork({ type: "source", source });
-    for (const link of changed.links) sendWork({ type: "link", link });
-    isChallenged = true;
+    if (challenge && isWorking) {
+      const changed = addOpposing(challenge, [...links.values()], [...sources.values()], now);
+      for (const source of changed.sources) sendWork({ type: "source", source });
+      for (const link of changed.links) sendWork({ type: "link", link });
+      isChallenged = true;
+    }
+
+    const usable = usableLinks([...links.values()], eventId);
+    if (usable.length === 0 || !isWorking) return;
+    const actions = await deps
+      .writeActions(request, usable, [...sources.values()], options)
+      .catch(carryOn("actions"));
+    for (const action of actions ?? []) sendWork({ type: "action", action });
   }
+
+  /** For steps that the map can do without. What is missing becomes a notice at the end. */
+  const carryOn = (step: string) => (error: unknown) => {
+    if (!stop.signal.aborted) logFailure(step, error);
+    if (isOutOfCredit(error)) hasNoCredit = true;
+    return null;
+  };
 
   const leave = () => stop.abort();
   signal?.addEventListener("abort", leave, { once: true });
@@ -111,12 +133,21 @@ export async function runEngine(
   function finish(): void {
     const unfinished = [...links.values()].filter(({ status }) => status === "checking");
     for (const link of unfinished) send({ type: "link", link: { ...link, status: "unproven" } });
-    if (unfinished.length > 0) {
-      const count = unfinished.length === 1 ? "1 link" : `${unfinished.length} links`;
-      send({ type: "notice", notice: { id: "notice-time", message: `We ran out of time on ${count}.` } });
+    const notify = (id: string, message: string) => send({ type: "notice", notice: { id, message } });
+    const count = (number: number) => (number === 1 ? "1 link" : `${number} links`);
+
+    if (unfinished.length > 0) notify("notice-time", `We ran out of time on ${count(unfinished.length)}.`);
+    if (hasNoCredit) {
+      // One cause gets one notice, however many calls it stopped.
+      notify("notice-credit", "Our search credit has run out, so parts of this map could not be checked.");
+    } else {
+      if (failedLinks > 0) notify("notice-evidence", `We couldn't check ${count(failedLinks)} on this run.`);
+      if (!isChallenged) notify("notice-opposing", "We couldn't look for opposing evidence on this run.");
     }
-    if (!isChallenged) {
-      send({ type: "notice", notice: { id: "notice-opposing", message: "We couldn't look for opposing evidence on this run." } });
+    if (usableLinks([...links.values()], eventId).length === 0) {
+      notify("notice-actions", "There isn't enough evidence to suggest actions.");
+    } else if (!hasActions) {
+      notify("notice-actions", "We couldn't suggest actions on this run.");
     }
     send({ type: "done" });
   }
@@ -130,6 +161,7 @@ const whenStopped = (signal: AbortSignal): Promise<never> =>
 /** A plain message for the user. Technical details go to the log, and never hold keys. */
 function explain(error: unknown, isOutOfTime: boolean): string {
   if (error instanceof StopRun) return error.message;
+  if (isOutOfCredit(error)) return "Our search credit has run out, so live runs are paused. Please open the saved example.";
   if (isOutOfTime) return "This took too long, so we stopped. Please try again.";
   logFailure("run", error);
   return isOurError(error)

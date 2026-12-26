@@ -70,14 +70,31 @@ describe("finding opposing quotes", () => {
   it.each([
     ["a quote that is not on the page", () => eager("The Government has reduced the import duty on crude edible oils to five.")],
     ["a quote that supports the claim", () => eager(DUTY, "supports")],
-    ["a page that can't be opened", () => extractMock.mockRejectedValue(new YouError("extract", "timeout"))],
-    ["an error page", () => extractMock.mockImplementation(async (url) => ({ url, title: "404", text: `${filler} ${DUTY}` }))],
-    ["an empty page", () => extractMock.mockImplementation(async (url) => ({ url, title: "", text: "" }))],
     ["no findings", () => finds([])],
     ["a finding that does not oppose", () => finds([finding(1, PIB, { opposes: false })])],
   ])("changes nothing for %s", async (_name, setUp) => {
     setUp();
     expect(await run()).toMatchObject({ opposing: new Map(), sources: [] });
+  });
+
+  it.each([
+    ["can't be opened", () => extractMock.mockRejectedValue(new YouError("extract", "http_error", 402)), 402],
+    ["is an error page", () => extractMock.mockImplementation(async (url) => ({ url, title: "404", text: `${filler} ${DUTY}` })), null],
+    ["is empty", () => extractMock.mockImplementation(async (url) => ({ url, title: "", text: "" })), null],
+  ])("fails, instead of finding nothing, when the only page %s", async (_name, setUp, status) => {
+    setUp();
+    await expect(run()).rejects.toMatchObject({ name: "YouError", status });
+    expect(aiMock).not.toHaveBeenCalled();
+  });
+
+  it("goes on when at least one page can be opened", async () => {
+    const other = page("https://other.in/a");
+    finds([finding(1), finding(2, other.url)], [page(PIB), other]);
+    extractMock.mockImplementation(async (url) => {
+      if (url === other.url) throw new YouError("extract", "timeout");
+      return { url, title: "", text: `${filler} ${DUTY}` };
+    });
+    expect([...(await run(2)).opposing.keys()]).toEqual(["l-0"]);
   });
 
   it("does not trust Research's own excerpt as the words of the page", async () => {

@@ -194,6 +194,36 @@ it("counts one agency story on two sites once, even when it is edited", async ()
   expect(link.scoreParts?.independence).toBe(10);
 });
 
+describe("when the credit runs out", () => {
+  const noCredit = (api: "search" | "extract") => new YouError(api, "payment_required", 402);
+
+  it("makes no more searches after the first refusals", async () => {
+    searchMock.mockRejectedValue(noCredit("search"));
+    const found = await run(makeLinks(12));
+    expect(found).toMatchObject({ failedLinks: 12, isOutOfCredit: true });
+    // Four searches start together, so four can be refused.
+    expect(searchMock.mock.calls.length).toBeLessThanOrEqual(4);
+    expect(aiMock).not.toHaveBeenCalled();
+  });
+
+  it("opens no more pages, but still uses what Search saw on them", async () => {
+    extractMock.mockRejectedValue(noCredit("extract"));
+    const found = await run(makeLinks(12));
+    expect(extractMock.mock.calls.length).toBeLessThanOrEqual(4);
+    expect(found.isOutOfCredit).toBe(true);
+    expect(found.links[0].evidence).toHaveLength(1);
+  });
+
+  it("counts a link once when both its search and its group fail", async () => {
+    searchMock.mockImplementation(async ({ query }) => {
+      if (query === "l-0") throw new YouError("search", "timeout");
+      return query === "l-1" ? [] : [result("https://site2.in/story", fact(2))];
+    });
+    aiMock.mockRejectedValue(new AiError("timeout"));
+    expect((await run(makeLinks(3))).failedLinks).toBe(2);
+  });
+});
+
 describe("when things fail", () => {
   it("finishes the other links when one search fails", async () => {
     const usual = searchMock.getMockImplementation()!;
@@ -203,20 +233,20 @@ describe("when things fail", () => {
     });
     const found = await run(makeLinks(4));
     expect(found.links.map(({ status }) => status)).toEqual(["limited", "unproven", "limited", "limited"]);
-    expect(found.notices).toEqual([{ id: "notice-search", message: "The search failed for 1 link, so no evidence could be found there." }]);
+    expect(found).toMatchObject({ failedLinks: 1, isOutOfCredit: false });
   });
 
   it("finishes the other groups when one Gemini call fails", async () => {
     aiMock.mockImplementationOnce(async () => { throw new AiError("rate_limit", 429); });
     const found = await run(makeLinks(7));
     expect(found.links.filter(({ status }) => status === "unproven")).toHaveLength(3);
-    expect(found.notices.map(({ message }) => message)).toEqual(["The pages could not be checked for 3 links, so no evidence is shown there."]);
+    expect(found.failedLinks).toBe(3);
   });
 
   it("handles no links and no results", async () => {
-    expect(await run([])).toMatchObject({ links: [], sources: [], notices: [] });
+    expect(await run([])).toMatchObject({ links: [], sources: [], failedLinks: 0 });
     searchMock.mockResolvedValue([]);
-    expect(await run(makeLinks(1))).toMatchObject({ links: [{ status: "unproven" }], notices: [] });
+    expect(await run(makeLinks(1))).toMatchObject({ links: [{ status: "unproven" }], failedLinks: 0 });
     expect(aiMock).not.toHaveBeenCalled();
   });
 

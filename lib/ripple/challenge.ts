@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { extract } from "../you/extract";
+import { YouError } from "../you/http";
 import { research, type ResearchSource } from "../you/research";
 import { COPYING_RULES, findQuotes, noQuotes, type Page, type QuoteCount } from "./gather-evidence";
 import { chooseFullPage } from "./page-text";
@@ -167,17 +168,21 @@ export function findAddress(address: string, sources: ResearchSource[]): Researc
   return sameSite.size === 1 ? [...sameSite.values()][0] : null;
 }
 
-/** Opens each page once. A page that can't be read is left out. */
+/** Opens each page once. A page that can't be read is left out, but one must be readable. */
 async function readPages(
   wanted: WantedPage[],
   signal: AbortSignal | undefined,
   now: Date,
 ): Promise<Map<string, Page>> {
+  let failure = new YouError("extract", "bad_reply");
   const byAddress = Map.groupBy(wanted, ({ page }) => plainAddress(page.url));
   const read = await Promise.all(
     [...byAddress.values()].map(async (items): Promise<Page | null> => {
       const { url, title, snippets } = items[0].page;
-      const page = await extract(url, { signal }).catch(() => null);
+      const page = await extract(url, { signal }).catch((error: unknown) => {
+        if (error instanceof YouError) failure = error;
+        return null;
+      });
       const text = chooseFullPage(page, snippets, PAGE_LENGTH);
       if (!text) return null;
       const date = items.map((item) => item.date).find((day) => day && pageShowsDate(text.passages[0], day));
@@ -185,7 +190,10 @@ async function readPages(
       return { source: toSource(found, now), ...text };
     }),
   );
-  return new Map(read.filter((page) => page !== null).map((page) => [page.source.id, page]));
+  const pages = read.filter((page) => page !== null);
+  // Opening nothing is not the same as finding nothing, and the user must be told.
+  if (wanted.length > 0 && pages.length === 0) throw failure;
+  return new Map(pages.map((page) => [page.source.id, page]));
 }
 
 const pagesFor = (linkId: string, wanted: WantedPage[], pages: Map<string, Page>) => {
