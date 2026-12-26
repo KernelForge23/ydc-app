@@ -104,10 +104,10 @@ We stress-tested the engine on 26 December 2026 with fresh live runs.
 | Check | Result |
 |---|---|
 | Quotes found again on their page | 43 of 45 |
-| Bakery runs that found the September cut in edible oil import duty | 4 of 4 |
+| Bakery runs that found the September cut in edible oil import duty | 4 of 5 |
 | Time to the first result | 2 to 5 seconds |
 | Time to the full map | 13 to 71 seconds |
-| Full runs without a crash | 9 of 9 |
+| Full runs without a crash | 10 of 10 |
 
 Of the two missing quotes, one had been removed from its page, and we fixed the flaw that let it through. The other is on a site that blocks automatic reading, so we could not confirm it.
 

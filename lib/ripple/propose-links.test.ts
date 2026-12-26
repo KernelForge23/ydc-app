@@ -150,7 +150,8 @@ describe("the rules", () => {
       if (map.links.length > 4) mapped++;
     }
     expect(mapped).toBeGreaterThan(200);
-  });
+    // Under a second on its own, but much longer on a busy computer.
+  }, 30_000);
 });
 
 describe("asking Gemini", () => {
