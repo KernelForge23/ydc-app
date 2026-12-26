@@ -17,6 +17,7 @@ export const bakerySample: RippleRun = {
   },
   summary:
     "Shipping through the Strait of Hormuz is severely constrained, which is adding to freight and fuel costs for food imports.",
+  summarySourceIds: ["s-businessline"],
   nodes: [
     { id: "n-event", kind: "event", label: "Hormuz shipping disrupted", level: 0, direction: "unclear" },
     { id: "n-freight", kind: "effect", label: "Freight and fuel costs", level: 1, direction: "up" },

@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# saved API replies used during development
+.ripple-cache/
+
+# the example settings file holds no secrets
+!.env.example

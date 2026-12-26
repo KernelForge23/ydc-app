@@ -102,6 +102,8 @@ export interface RippleRun {
   startedAt: string;
   request: RippleRequest;
   summary: string;
+  /** The reports the summary is based on, for the "Reports" list on screen. */
+  summarySourceIds: string[];
   nodes: RippleNode[];
   links: RippleLink[];
   sources: Source[];
@@ -117,7 +119,7 @@ export interface RippleRun {
  */
 export type RippleStreamEvent =
   | { type: "start"; id: string; startedAt: string; request: RippleRequest }
-  | { type: "summary"; text: string }
+  | { type: "summary"; text: string; sourceIds: string[] }
   | { type: "node"; node: RippleNode }
   | { type: "source"; source: Source }
   | { type: "link"; link: RippleLink }
@@ -126,3 +128,30 @@ export type RippleStreamEvent =
   | { type: "notice"; notice: Notice }
   | { type: "done" }
   | { type: "error"; message: string };
+
+/** Body of every non-200 JSON reply from our own routes. */
+export interface ApiError {
+  error: "invalid_request" | "access_code" | "not_configured" | "failed";
+  message: string;
+}
+
+/** POST /api/ask: one question about one link. */
+export interface AskRequest {
+  question: string;
+  /** The link's claim, copied from the map. */
+  claim: string;
+  event: string;
+  city: string;
+}
+
+export interface AskSource {
+  url: string;
+  title: string;
+  excerpt: string | null;
+}
+
+export interface AskAnswer {
+  text: string;
+  /** Empty means the screen must mark the answer as unsourced. */
+  sources: AskSource[];
+}
