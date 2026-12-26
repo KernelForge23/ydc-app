@@ -79,7 +79,9 @@ describe("RippleApp B6 integration", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Done. 3 of 4 links have a source.")).toBeTruthy();
+      expect(screen.getByRole("status").textContent).toBe(
+        "Done. 3 of 4 links have a source.",
+      );
     });
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(fetcher.mock.calls[1][0]).toEqual(bakerySample.request);
@@ -90,10 +92,10 @@ describe("RippleApp B6 integration", () => {
     });
     fireEvent.click(actionBtns[0]);
     expect(
-      screen.getByText(
+      screen.getAllByText(
         "83 counts only the supporting evidence. A recent source disagrees.",
-      ),
-    ).toBeTruthy();
+      ).length,
+    ).toBeGreaterThanOrEqual(1);
 
     // New event clears the old map completely and shows a fresh empty form
     fireEvent.click(screen.getByRole("button", { name: "New event" }));
@@ -211,7 +213,9 @@ describe("RippleApp B6 integration", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Done. 0 of 0 links have a source.")).toBeTruthy();
+      expect(screen.getByRole("status").textContent).toBe(
+        "Done. 0 of 0 links have a source.",
+      );
     });
     expect(seenCodes).toEqual(["", "wrong-code", "right-code"]);
     expect(window.sessionStorage.getItem("ripple-access-code")).toBe(

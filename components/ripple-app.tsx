@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActionList } from "@/components/action-list";
 import { EventForm } from "@/components/event-form";
 import { EvidencePanel } from "@/components/evidence-panel";
+import { LinkList } from "@/components/link-list";
 import { NoticeList } from "@/components/notice-list";
 import { ReportList } from "@/components/report-list";
 import { RippleMap } from "@/components/ripple-map";
@@ -48,6 +49,7 @@ export function RippleApp({
   const [accessCodeValue, setAccessCodeValue] = useState<string | null>(null);
   const [codeBoxKeptOpen, setCodeBoxKeptOpen] = useState(false);
   const evidenceContainerRef = useRef<HTMLDivElement>(null);
+  const mapWrapperRef = useRef<HTMLDivElement>(null);
   const accessCodeInputRef = useRef<HTMLInputElement>(null);
 
   const canOpenSaved = Boolean(savedRun || onOpenSaved);
@@ -133,14 +135,32 @@ export function RippleApp({
   function handleSelectLink(linkId: string, scrollToPanel = false) {
     setHasUserSelected(true);
     setUserSelectedLinkId(linkId);
-    if (
-      scrollToPanel &&
-      typeof evidenceContainerRef.current?.scrollIntoView === "function"
-    ) {
-      evidenceContainerRef.current.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-      });
+    if (scrollToPanel) {
+      const isPhone =
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(max-width: 899px)").matches;
+      const target = isPhone
+        ? document.querySelector<HTMLElement>(`[data-link-list-btn="${linkId}"]`)
+        : evidenceContainerRef.current;
+      if (typeof target?.scrollIntoView === "function") {
+        target.scrollIntoView({
+          behavior: "smooth",
+          block: "nearest",
+        });
+      }
+    }
+  }
+
+  function handleCloseLink(returnFocusToMap = false) {
+    const previousId = activeLinkId;
+    setHasUserSelected(true);
+    setUserSelectedLinkId(null);
+    if (returnFocusToMap && previousId && mapWrapperRef.current) {
+      const trigger = mapWrapperRef.current.querySelector<HTMLButtonElement>(
+        `[data-link-id="${previousId}"]`,
+      );
+      trigger?.focus();
     }
   }
 
@@ -262,7 +282,7 @@ export function RippleApp({
               </span>
             ) : null}
             {!showForm && activeRequest ? (
-              <span className="text-[14px] leading-5 text-quiet">
+              <span className="hidden text-[14px] leading-5 text-quiet min-[900px]:inline">
                 {activeRequest.event}, for {activeRequest.businessType} in{" "}
                 {activeRequest.city}
               </span>
@@ -334,8 +354,15 @@ export function RippleApp({
           <div className="flex flex-col gap-6">
             <section
               aria-label="Run summary and status"
-              className="flex flex-col gap-4 rounded-lg border border-line bg-card p-6"
+              className="flex flex-col gap-4 rounded-lg border border-line bg-card p-4 sm:p-6"
             >
+              {activeRequest ? (
+                <h1 className="break-words text-[18px] font-semibold leading-7 text-ink min-[900px]:sr-only">
+                  {activeRequest.event}, for {activeRequest.businessType} in{" "}
+                  {activeRequest.city}
+                </h1>
+              ) : null}
+
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <RunStatus
@@ -378,8 +405,33 @@ export function RippleApp({
               ) : null}
             </section>
 
-            <div className="grid grid-cols-1 gap-4 min-[1264px]:grid-cols-[minmax(0,1fr)_336px] min-[1264px]:items-start">
-              <div className="min-w-0 min-[1264px]:sticky min-[1264px]:top-24">
+            {/* Below 900 px: phone link list with inline evidence accordions */}
+            <div className="min-[900px]:hidden">
+              <LinkList
+                nodes={activeRun?.nodes ?? []}
+                links={activeRun?.links ?? []}
+                sources={activeRun?.sources ?? []}
+                runStartedAt={activeRun?.startedAt}
+                isDone={effectivePhase === "done"}
+                selectedLinkId={activeLinkId}
+                onSelectLink={(id) => handleSelectLink(id, false)}
+                onCloseLink={() => handleCloseLink(false)}
+              />
+            </div>
+
+            {/* 900–1263 px: map full width with panel below; 1264 px+: side by side */}
+            <div
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && activeLinkId) {
+                  handleCloseLink(true);
+                }
+              }}
+              className="hidden gap-4 min-[900px]:grid min-[900px]:grid-cols-1 min-[1264px]:grid-cols-[minmax(0,1fr)_336px] min-[1264px]:items-start"
+            >
+              <div
+                ref={mapWrapperRef}
+                className="min-w-0 min-[1264px]:sticky min-[1264px]:top-24"
+              >
                 <RippleMap
                   nodes={activeRun?.nodes ?? []}
                   links={activeRun?.links ?? []}

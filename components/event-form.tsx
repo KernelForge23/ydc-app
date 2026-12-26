@@ -472,7 +472,7 @@ export function EventForm({
                     onClick={() => handleRemovePurchase(index)}
                     disabled={disabled}
                     aria-label={`Remove ${item}`}
-                    className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg text-[14px] font-semibold text-quiet hover:text-ink disabled:opacity-60"
+                    className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg text-[16px] font-semibold text-quiet hover:text-ink disabled:opacity-60 min-[900px]:min-h-[32px] min-[900px]:min-w-[32px] min-[900px]:text-[14px]"
                   >
                     ×
                   </button>

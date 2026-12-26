@@ -89,7 +89,7 @@ export function ActionList({
                           key={link.id}
                           type="button"
                           onClick={() => onSelectLink(link.id)}
-                          className="min-h-[32px] cursor-pointer rounded-lg border border-line bg-card px-2 py-1 text-left text-[14px] font-medium leading-5 text-accent hover:border-accent"
+                          className="min-h-[44px] cursor-pointer rounded-lg border border-line bg-card px-2 py-2 text-left text-[14px] font-medium leading-5 text-accent hover:border-accent min-[900px]:min-h-[36px] min-[900px]:py-1"
                         >
                           {linkName}{" "}
                           <span className={style.textClass}>

@@ -44,8 +44,8 @@ export function ReportList({
       <p className="max-w-3xl text-[16px] leading-6 text-ink">{summary}</p>
 
       {reports.length > 0 ? (
-        <details className="rounded-lg border border-line bg-page px-4 py-2">
-          <summary className="cursor-pointer text-[14px] font-medium leading-5 text-accent">
+        <details className="rounded-lg border border-line bg-page px-4 py-1">
+          <summary className="flex min-h-[44px] cursor-pointer items-center text-[14px] font-medium leading-5 text-accent min-[900px]:min-h-[32px]">
             Based on {reports.length} {reportWord}
           </summary>
 

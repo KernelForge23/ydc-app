@@ -5,6 +5,7 @@ import { bakerySample } from "@/data/bakery-sample";
 import type { RippleRun } from "@/lib/ripple/types";
 import {
   classifyRunFailure,
+  deriveMajorStatusAnnouncement,
   deriveRunStatus,
   RunStatus,
 } from "./run-status";
@@ -83,6 +84,14 @@ describe("deriveRunStatus", () => {
 
     expect(deriveRunStatus("cancelled", bakerySample)).toBe(
       "Stopped. This map is not complete.",
+    );
+
+    // Screen readers announce major steps only, not every individual link counter
+    expect(deriveMajorStatusAnnouncement("running", checkingRun)).toBe(
+      "Checking links…",
+    );
+    expect(deriveMajorStatusAnnouncement("done", bakerySample)).toBe(
+      "Done. 3 of 4 links have a source.",
     );
   });
 });
