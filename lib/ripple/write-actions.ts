@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { generate } from "../ai/gemini";
 import { numbersIn } from "./find-event";
-import { ADDRESS, PROMISE } from "./text";
+import { ADDRESS, INVESTING, PROMISE } from "./text";
 import type { Action, RippleLink, RippleRequest, Source } from "./types";
 
 const MOST_ACTIONS = 3;
@@ -94,7 +94,6 @@ export async function writeActions(
   }
 }
 
-const INVESTING = /\bshares\b|\bshare prices?\b|\binvest|\bstock (?:market|exchange)|\bmutual fund|\bfutures\b|\bsecurities\b|\bcrypto/i;
 const SPENDING =
   /^(?:buy|order|purchase|stock up|pay|lock in|sign|raise|hire)\b|\b(?:buy|order|stock up)\b.*\b(?:extra|now|today)\b/i;
 /** Our own labels mean nothing to the reader. */

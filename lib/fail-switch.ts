@@ -1,4 +1,4 @@
-type Service = "search" | "extract" | "research" | "gemini" | "finance";
+type Service = "search" | "extract" | "research" | "gemini" | "finance" | "answer";
 
 /**
  * For development only: RIPPLE_FAIL=search (or another service) makes that service fail
