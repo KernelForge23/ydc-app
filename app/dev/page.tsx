@@ -4,6 +4,7 @@ import {
   LINK_STATUS_STYLES,
   StatusLabel,
 } from "@/components/status-label";
+import { DevMapPreview } from "./dev-map-preview";
 
 export default function DevPreviewPage() {
   if (process.env.NODE_ENV === "production") {
@@ -74,6 +75,8 @@ export default function DevPreviewPage() {
             ))}
           </div>
         </section>
+
+        <DevMapPreview />
       </main>
     </div>
   );
