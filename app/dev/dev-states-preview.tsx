@@ -20,6 +20,7 @@ type ExampleId =
   | "fail_partial"
   | "too_little"
   | "offline"
+  | "not_configured"
   | "six_notices";
 
 const SIX_NOTICES: Notice[] = Array.from({ length: 6 }, (_, i) => ({
@@ -123,6 +124,13 @@ const EXAMPLES: {
     phase: "failed",
     run: null,
     error: "Failed to fetch",
+  },
+  {
+    id: "not_configured",
+    label: "Not set up (503)",
+    phase: "refused",
+    run: null,
+    error: "Live runs aren't set up yet. You can open the saved example.",
   },
   {
     id: "six_notices",

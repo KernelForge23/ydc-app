@@ -29,9 +29,9 @@ export function NoticeList({ notices }: NoticeListProps) {
 
   return (
     <details
-      className="rounded-lg border border-line bg-page px-4 py-2 text-[14px] leading-5 text-quiet"
+      className="rounded-lg border border-line bg-page px-4 py-1 text-[14px] leading-5 text-quiet"
     >
-      <summary className="cursor-pointer font-medium text-ink">
+      <summary className="flex min-h-[44px] cursor-pointer items-center font-medium text-ink min-[900px]:min-h-[32px]">
         {notices.length} notes about this map
       </summary>
       <ul className="mt-2 flex list-disc flex-col gap-1 border-t border-line pt-2 pl-6">

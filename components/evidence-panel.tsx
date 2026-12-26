@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { LINK_STATUS_STYLES, StatusLabel } from "@/components/status-label";
 import type { Evidence, RippleLink, ScoreParts, Source } from "@/lib/ripple/types";
 
@@ -15,6 +15,10 @@ export interface EvidencePanelProps {
   isDone: boolean;
   /** Optional footer slot (used by AskLink in Phase B10). */
   footerSlot?: React.ReactNode;
+  /** Inline mode when opened inside a phone LinkList card (drops outer card box & duplicate title). */
+  embedded?: boolean;
+  /** Set false for non-primary responsive copy so screen readers don't announce twice. */
+  announceChanges?: boolean;
 }
 
 const MONTH_SHORT = [
@@ -235,7 +239,13 @@ export function EvidencePanel({
   runStartedAt,
   isDone,
   footerSlot,
+  embedded = false,
+  announceChanges = true,
 }: EvidencePanelProps) {
+  const reactId = useId();
+  const forHeadingId = `${reactId}-for`;
+  const againstHeadingId = `${reactId}-against`;
+
   const sourceById = useMemo(() => {
     const map = new Map<string, Source>();
     for (const source of sources) {
@@ -293,38 +303,53 @@ export function EvidencePanel({
   return (
     <aside
       aria-label="Evidence panel"
-      className="flex min-w-0 flex-col gap-4 rounded-lg border border-line bg-card p-6"
+      className={
+        embedded
+          ? "flex min-w-0 flex-col gap-4 p-4"
+          : "flex min-w-0 flex-col gap-4 rounded-lg border border-line bg-card p-6"
+      }
     >
       {/* Politely announce label/score changes while preserving focus in place */}
-      <p className="sr-only" aria-live="polite">
-        {liveSummary}
-      </p>
+      {announceChanges ? (
+        <p className="sr-only" aria-live="polite">
+          {liveSummary}
+        </p>
+      ) : null}
 
-      {/* 1. Heading, status label, and score */}
-      <div className="flex flex-col gap-2 border-b border-line pb-4">
-        <h2 className="break-words text-[18px] font-semibold leading-7 text-ink">
-          {heading}
-        </h2>
+      {/* 1. Heading, status label, and score (skipped when embedded under LinkList header) */}
+      {!embedded ? (
+        <>
+          <div className="flex flex-col gap-2 border-b border-line pb-4">
+            <h2 className="break-words text-[18px] font-semibold leading-7 text-ink">
+              {heading}
+            </h2>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <StatusLabel status={link.status} />
-          {showScore ? (
-            <span className="text-[14px] font-semibold leading-5 text-ink">
-              {link.score} / 100
-            </span>
-          ) : null}
-        </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <StatusLabel status={link.status} />
+              {showScore ? (
+                <span className="text-[14px] font-semibold leading-5 text-ink">
+                  {link.score} / 100
+                </span>
+              ) : null}
+            </div>
 
-        {link.status === "disputed" && showScore ? (
-          <p className="rounded-lg border border-caution/40 bg-page px-4 py-2 text-[14px] leading-5 text-quiet">
-            {link.score} counts only the supporting evidence. A recent source
-            disagrees.
-          </p>
-        ) : null}
-      </div>
+            {link.status === "disputed" && showScore ? (
+              <p className="rounded-lg border border-caution/40 bg-page px-4 py-2 text-[14px] leading-5 text-quiet">
+                {link.score} counts only the supporting evidence. A recent source
+                disagrees.
+              </p>
+            ) : null}
+          </div>
 
-      {/* 2. The claim */}
-      <p className="break-words text-[16px] leading-6 text-ink">{link.claim}</p>
+          {/* 2. The claim */}
+          <p className="break-words text-[16px] leading-6 text-ink">{link.claim}</p>
+        </>
+      ) : link.status === "disputed" && showScore ? (
+        <p className="rounded-lg border border-caution/40 bg-page px-4 py-2 text-[14px] leading-5 text-quiet">
+          {link.score} counts only the supporting evidence. A recent source
+          disagrees.
+        </p>
+      ) : null}
 
       {/* Status-specific guidance */}
       {link.status === "checking" ? (
@@ -343,9 +368,9 @@ export function EvidencePanel({
       {showEvidenceSections ? (
         <div className="flex flex-col gap-4">
           {supporting.length > 0 ? (
-            <section aria-labelledby="evidence-for-heading" className="flex flex-col gap-2">
+            <section aria-labelledby={forHeadingId} className="flex flex-col gap-2">
               <h3
-                id="evidence-for-heading"
+                id={forHeadingId}
                 className="text-[14px] font-semibold leading-5 text-supported"
               >
                 For ({supporting.length})
@@ -366,11 +391,11 @@ export function EvidencePanel({
           {contradicting.length > 0 ||
           (isDone && link.status !== "checking" && link.status !== "unproven") ? (
             <section
-              aria-labelledby="evidence-against-heading"
+              aria-labelledby={againstHeadingId}
               className="flex flex-col gap-2"
             >
               <h3
-                id="evidence-against-heading"
+                id={againstHeadingId}
                 className="text-[14px] font-semibold leading-5 text-caution"
               >
                 Against
@@ -400,8 +425,8 @@ export function EvidencePanel({
 
       {/* 4. Why this score? (closed by default) */}
       {showScore && scoreRows.length > 0 ? (
-        <details className="rounded-lg border border-line bg-page p-4">
-          <summary className="cursor-pointer text-[14px] font-semibold leading-5 text-ink">
+        <details className="rounded-lg border border-line bg-page px-4 py-2">
+          <summary className="flex min-h-[44px] cursor-pointer items-center text-[14px] font-semibold leading-5 text-ink min-[900px]:min-h-[32px]">
             Why this score?
           </summary>
 

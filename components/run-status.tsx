@@ -84,6 +84,18 @@ export interface RunStatusProps {
   onOpenSaved?: () => void;
 }
 
+export function deriveMajorStatusAnnouncement(
+  phase: RunPhase,
+  run: RippleRun | null,
+): string {
+  const full = deriveRunStatus(phase, run);
+  // Announce major steps only (avoid spamming screen readers for every single link).
+  if (/^Checking \d+ of \d+ links$/.test(full)) {
+    return "Checking links…";
+  }
+  return full;
+}
+
 export function RunStatus({
   phase,
   run,
@@ -93,6 +105,7 @@ export function RunStatus({
   onOpenSaved,
 }: RunStatusProps) {
   const statusText = deriveRunStatus(phase, run);
+  const majorAnnouncement = deriveMajorStatusAnnouncement(phase, run);
   const isFailure = phase === "failed" || phase === "refused";
   const failureKind = isFailure ? classifyRunFailure(error) : null;
 
@@ -106,9 +119,10 @@ export function RunStatus({
     <div className="flex flex-col gap-4">
       {!isFailure ? (
         <div className="flex flex-wrap items-center justify-between gap-4">
+          <p className="sr-only" role="status" aria-live="polite">
+            {majorAnnouncement}
+          </p>
           <p
-            role="status"
-            aria-live="polite"
             className={[
               "text-[14px] font-semibold leading-5",
               phase === "done"
