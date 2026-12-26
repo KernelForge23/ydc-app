@@ -3,7 +3,7 @@ import { extract } from "../you/extract";
 import { YouError } from "../you/http";
 import { financeResearch } from "../you/research";
 import { search, type SearchResult } from "../you/search";
-import { chooseCompanies, findCompanies, holdsNumbers, namesCode, namesCompany, showsCode } from "./companies";
+import { chooseCompanies, findCompanies, namesCode, namesCompany, showsCode } from "./companies";
 
 vi.mock("../you/research", () => ({ financeResearch: vi.fn() }));
 vi.mock("../you/extract", () => ({ extract: vi.fn() }));
@@ -14,10 +14,10 @@ const searchMock = vi.mocked(search);
 
 const request = { event: "Strait of Hormuz disruption", businessType: "Bakery", city: "Pune", purchases: ["Edible oil", "Flour"] };
 const now = new Date("2026-12-26T12:00:00Z");
-const site = (name: string) => `https://${name.toLowerCase().replace(/[^a-z]/g, "")}.example.com/report`;
+const site = (name: string) => `https://${name.toLowerCase().replace(/[^a-z]/g, "")}.example.com/report.pdf`;
 const QUOTE = "Imports were 45 per cent of the edible oil that we used.";
 const company = (name: string, changes = {}) => ({
-  name, stock_code: "TEST" as string | null, exposure: "It imports about 45% of its edible oil.",
+  name, stock_code: "TEST" as string | null, exposure: "SUMMARY of edible oil imports.",
   quote: QUOTE, quote_url: site(name), ...changes,
 });
 const page = (url: string) => ({ url, title: "Annual report", snippets: [] as string[] });
@@ -56,8 +56,14 @@ describe("finding companies", () => {
     finds([company("Test Oils Ltd")]);
     pages({ [site("Test Oils Ltd")]: good("Test Oils Limited") });
     const [{ card, sources }] = await run();
-    expect(card).toEqual({ id: "c-1", name: "Test Oils Ltd", exposure: "It imports about 45% of its edible oil.", sourceIds: [sources[0].id] });
+    expect(card).toEqual({ id: "c-1", name: "Test Oils Ltd", exposure: QUOTE, sourceIds: [sources[0].id] });
     expect(sources).toMatchObject([{ url: site("Test Oils Ltd"), title: "Annual report", publishedAt: null }]);
+  });
+
+  it("never shows You.com's own sentence", async () => {
+    finds([company("Test Oils")]);
+    pages({ [site("Test Oils")]: good("Test Oils") });
+    expect(JSON.stringify(await run())).not.toContain("SUMMARY");
   });
 
   it("asks once, about this event and business, and for no opinion", async () => {
@@ -99,6 +105,18 @@ describe("finding companies", () => {
     const [{ sources }] = await run();
     expect(sources).toMatchObject([{ url: site("Test Oils"), publishedAt: "2026-06-05" }]);
     expect(extractMock).not.toHaveBeenCalled();
+  });
+
+  it("drops a web page that has lost the quote since Search saw it", async () => {
+    const story = "https://news.example.com/story";
+    finds([company("Test Oils", { quote_url: story })]);
+    proofs = () => [result(story, [`Test Oils said: ${QUOTE}`])];
+    pages({ [story]: "Test Oils reported something else." });
+    expect(await run()).toEqual([]);
+    pages({ [story]: good("Test Oils") });
+    expect(await run()).toHaveLength(1);
+    pages({});
+    expect(await run()).toHaveLength(1);
   });
 
   it("may use another page with the same words, but only one about the company", async () => {
@@ -181,20 +199,18 @@ describe("choosing companies", () => {
 
   it.each([
     ["no source", { quote_url: "" }],
-    ["an amount of money", { exposure: "Its raw materials cost ₹555.69 crore.", quote: "Raw materials cost ₹555.69 crore." }],
     ["a quote that is too short", { quote: "Imports: 45%" }],
-    ["a number that its quote lacks", { exposure: "It imports 54% of its oil." }],
     ["no stock code", { stock_code: null }],
     ["an empty stock code", { stock_code: " " }],
-    ["no sentence", { exposure: " " }],
-    ["a rating", { exposure: "Analysts rate it a buy." }],
-    ["a rating in quotes", { exposure: 'Brokers have a "sell" rating on it.' }],
-    ["a target price", { exposure: "Its target price is 400 rupees." }],
-    ["returns", { exposure: "The company gave good returns last year." }],
-    ["buying its shares", { exposure: "Many people buy shares of this oil maker." }],
-    ["its share price", { exposure: "Its share price fell when oil rose." }],
-    ["a promise", { exposure: "Its costs will rise because it imports oil." }],
-    ["a web address", { exposure: "It imports oil, see www.example.com for more." }],
+    ["no quote", { quote: " " }],
+    ["a rating", { quote: "Most analysts still rate it a buy." }],
+    ["a rating in quotes", { quote: 'Brokers have a "sell" rating on it.' }],
+    ["a target price", { quote: "Its target price is 400 rupees." }],
+    ["returns", { quote: "The company gave good returns last year." }],
+    ["buying its shares", { quote: "Many people buy shares of this oil maker." }],
+    ["its share price", { quote: "Its share price fell when oil rose." }],
+    ["a promise", { quote: "Its costs will rise because it imports oil." }],
+    ["a web address", { quote: "It imports oil, see www.example.com for more." }],
   ])("drops a company with %s", (_name, changes) => {
     expect(choose(company("Test Oils", changes))).toEqual([]);
   });
@@ -204,8 +220,8 @@ describe("choosing companies", () => {
     "Imported oil is a large share of its raw material costs.",
     "It has a large market share in edible oil and holds three months of stock.",
     "Its investor presentation says it imports most of its oil.",
-  ])("keeps an ordinary fact: %s", (exposure) => {
-    expect(choose(company("Test Oils", { exposure }))).toMatchObject([{ exposure }]);
+  ])("keeps an ordinary fact: %s", (quote) => {
+    expect(choose(company("Test Oils", { quote }))).toMatchObject([{ quote }]);
   });
 
   it("drops an address that Research did not list", () => {
@@ -216,13 +232,6 @@ describe("choosing companies", () => {
   it("keeps the first of two repeats, also under an old name", () => {
     const chosen = choose(company("AWL Agri Business Ltd (formerly Adani Wilmar)"), company("Adani Wilmar Limited"));
     expect(chosen.map(({ name }) => name)).toEqual(["AWL Agri Business Ltd (formerly Adani Wilmar)"]);
-  });
-
-  it("cuts a long text only at the end of a sentence", () => {
-    const first = `It imports palm oil ${"from many places ".repeat(9)}each year.`;
-    expect(choose(company("Test Oils", { exposure: `${first} ${"It also ships flour. ".repeat(8)}` }))[0].exposure.length).toBeLessThanOrEqual(240);
-    expect(choose(company("Test Oils", { exposure: `${first} ${"x".repeat(200)}.` }))[0].exposure).toBe(first);
-    expect(choose(company("Test Oils", { exposure: "word ".repeat(80) }))[0].exposure).toMatch(/^.{1,239}…$/);
   });
 });
 
@@ -267,14 +276,5 @@ describe("checking a page", () => {
     const codes = ["BRITANNIA", "NSE: BRITANNIA", "BSE 500825", "NSE:M&M / BSE:500520"].map((stock_code) =>
       chooseCompanies([company("Test Oils", { stock_code })], [page(site("Test Oils"))])[0].stockCode);
     expect(codes).toEqual(["BRITANNIA", "BRITANNIA", "500825", "M&M"]);
-  });
-
-  it.each([
-    ["45 per cent of oil, 1,200 tonnes", "It imports 45% and 1200 tonnes.", true],
-    ["45 plants", "It imports 45%.", false],
-    ["145% or 4.5%", "It imports 45%.", false],
-    ["anything", "It imports most of its oil.", true],
-  ])("numbers in %j for %j: %s", (text, sentence, holds) => {
-    expect(holdsNumbers(text, sentence)).toBe(holds);
   });
 });

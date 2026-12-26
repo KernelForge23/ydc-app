@@ -16,9 +16,9 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 /** Steps that answer at once with the bakery sample. */
 const fakes = (changes: Partial<EngineSteps> = {}): EngineSteps => ({
-  findEvent: async (_event, { onReports } = {}) => {
+  findEvent: async (event, { onReports } = {}) => {
     onReports?.([sources[0]]);
-    return { summary, summarySourceIds: [sources[0].id], reports: [], notices: [], writtenBy: "ai" };
+    return { event, summary, summarySourceIds: [sources[0].id], reports: [], notices: [], writtenBy: "ai" };
   },
   proposeLinks: async () => ({ nodes, links: waiting, queries: new Map() }) as never,
   gatherEvidence: async (_map, { send } = {}) => {
@@ -101,6 +101,23 @@ describe("a full run", () => {
     expect(JSON.stringify(events)).not.toContain("javascript:");
     expect(log.mock.calls.flat().join()).toBe('Ripple did not send a broken "source" event');
   });
+});
+
+it("follows the news in every step when it says the opposite, but keeps the user's own words", async () => {
+  vi.stubEnv("RIPPLE_COMPANIES", "");
+  const usual = fakes();
+  const deps = fakes({
+    findEvent: async (...given) => ({ ...(await usual.findEvent(...given)), event: "Prices fell" }),
+    proposeLinks: vi.fn(usual.proposeLinks), challengeLinks: vi.fn(usual.challengeLinks),
+    writeActions: vi.fn(usual.writeActions), findCompanies: vi.fn(usual.findCompanies),
+  });
+  const events = await run(deps);
+  const about = { ...request, event: "Prices fell" };
+  expect(vi.mocked(deps.proposeLinks).mock.calls[0][0]).toEqual(about);
+  expect(vi.mocked(deps.challengeLinks).mock.calls[0][1]).toEqual(about);
+  expect(vi.mocked(deps.writeActions).mock.calls[0][0]).toEqual(about);
+  expect(vi.mocked(deps.findCompanies).mock.calls[0][0]).toEqual(about);
+  expect(events[0]).toMatchObject({ type: "start", request });
 });
 
 describe("when something fails", () => {
