@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { generate } from "../ai/gemini";
 import { numbersIn } from "./find-event";
+import { ADDRESS, PROMISE } from "./text";
 import type { Action, RippleLink, RippleRequest, Source } from "./types";
 
 const MOST_ACTIONS = 3;
@@ -93,14 +94,11 @@ export async function writeActions(
   }
 }
 
-const PROMISE =
-  /\b(?:will|won't|shall)\s+(?:\w+\s+){0,2}(?:rise|increase|climb|jump|surge|soar|fall|drop|decrease|save|cost|be (?:higher|lower|cheaper))\b|\bguarantee|\bcertain(?:ly)? to\b/i;
 const INVESTING = /\bshares\b|\bshare prices?\b|\binvest|\bstock (?:market|exchange)|\bmutual fund|\bfutures\b|\bsecurities\b|\bcrypto/i;
 const SPENDING =
   /^(?:buy|order|purchase|stock up|pay|lock in|sign|raise|hire)\b|\b(?:buy|order|stock up)\b.*\b(?:extra|now|today)\b/i;
 /** Our own labels mean nothing to the reader. */
 const JARGON = /\b(?:disputed|unproven|links?|claims?)\b/i;
-const ADDRESS = /https?:|www\.|\S@\S/i;
 
 /** The model's word is never enough: code drops every action that breaks a rule. */
 function keepGood(suggested: (Suggested | Action)[], links: RippleLink[], request: RippleRequest): Action[] {

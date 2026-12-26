@@ -24,11 +24,13 @@ const say = (kind, text) => console.log(`${seconds()}  ${kind.padEnd(9)}  ${text
 const labels = new Map();
 const links = new Map();
 const publishers = new Map();
+const addresses = new Map();
 
 const show = {
   start: () => say("start", `${values.event} | ${values.business} in ${values.city}`),
   source: ({ source }) => {
     publishers.set(source.id, source.publisher);
+    addresses.set(source.id, source.url);
     say("source", `${source.publisher} (${source.tier}, ${source.publishedAt ?? "no date"}): ${source.title.slice(0, 80)}`);
   },
   summary: ({ text }) => say("summary", text),
@@ -45,7 +47,10 @@ const show = {
     }
   },
   action: ({ action }) => say("action", action.text),
-  company: ({ company }) => say("company", `${company.name}: ${company.exposure}`),
+  company: ({ company }) => {
+    say("company", `${company.name}: ${company.exposure}`);
+    for (const id of company.sourceIds) console.log(`${" ".repeat(20)}source: ${addresses.get(id)}`);
+  },
   notice: ({ notice }) => say("notice", notice.message),
   done: () => say("done", "The run finished."),
   error: ({ message }) => say("error", message),
