@@ -206,7 +206,7 @@ describe("useRippleRun", () => {
         new Response(
           JSON.stringify({
             error: "access_code",
-            message: "That code didn't work.",
+            message: "Live runs need the right access code.",
           }),
           { status: 401, headers: { "Content-Type": "application/json" } },
         ),
@@ -215,12 +215,123 @@ describe("useRippleRun", () => {
     const { result } = renderHook(() => useRippleRun({ fetcher }));
 
     act(() => {
-      result.current.start(bakerySample.request);
+      result.current.start(bakerySample.request, { accessCode: "wrong-code" });
     });
 
     await waitFor(() => {
       expect(result.current.phase).toBe("refused");
     });
+    expect(result.current.refusalKind).toBe("access_code");
     expect(result.current.error).toBe("That code didn't work.");
+  });
+
+  it("handles 400, 401 (blank code), and 503 pre-stream refusals distinctly", async () => {
+    // 401 with blank code
+    const missingCodeFetcher = vi.fn(
+      () =>
+        new Response(JSON.stringify({ error: "access_code", message: "bad" }), {
+          status: 401,
+        }),
+    );
+    const missing = renderHook(() =>
+      useRippleRun({ fetcher: missingCodeFetcher }),
+    );
+    act(() => {
+      missing.result.current.start(bakerySample.request, { accessCode: "" });
+    });
+    await waitFor(() => {
+      expect(missing.result.current.phase).toBe("refused");
+    });
+    expect(missing.result.current.error).toBe(
+      "Enter the access code to start a live run.",
+    );
+
+    // 400 invalid_request
+    const badReqFetcher = vi.fn(
+      () =>
+        new Response(
+          JSON.stringify({
+            error: "invalid_request",
+            message: "Please fill in the event, business and city.",
+          }),
+          { status: 400 },
+        ),
+    );
+    const badReq = renderHook(() => useRippleRun({ fetcher: badReqFetcher }));
+    act(() => {
+      badReq.result.current.start(bakerySample.request);
+    });
+    await waitFor(() => {
+      expect(badReq.result.current.phase).toBe("refused");
+    });
+    expect(badReq.result.current.refusalKind).toBe("invalid_request");
+    expect(badReq.result.current.error).toBe(
+      "Please fill in the event, business and city.",
+    );
+
+    // 503 not_configured
+    const unconfFetcher = vi.fn(
+      () =>
+        new Response(
+          JSON.stringify({ error: "not_configured", message: "No keys." }),
+          { status: 503 },
+        ),
+    );
+    const unconf = renderHook(() => useRippleRun({ fetcher: unconfFetcher }));
+    act(() => {
+      unconf.result.current.start(bakerySample.request);
+    });
+    await waitFor(() => {
+      expect(unconf.result.current.phase).toBe("refused");
+    });
+    expect(unconf.result.current.refusalKind).toBe("not_configured");
+    expect(unconf.result.current.error).toBe(
+      "Live runs aren't set up yet. You can open the saved example.",
+    );
+  });
+
+  it("sends x-ripple-code header to /api/ripple and aborts on pagehide", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async (_url, init) => {
+        const signal = init?.signal as AbortSignal;
+        const headers = init?.headers as Record<string, string>;
+        expect(headers["x-ripple-code"]).toBe("judge-secret");
+        expect(signal.aborted).toBe(false);
+
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start() {
+              // Hold stream open until pagehide fires
+            },
+          }),
+          { status: 200 },
+        );
+      },
+    );
+
+    try {
+      const { result } = renderHook(() =>
+        useRippleRun({ practiceMode: false }),
+      );
+      act(() => {
+        result.current.start(bakerySample.request, {
+          accessCode: "judge-secret",
+        });
+      });
+
+      await waitFor(() => {
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+      });
+
+      const sentSignal = fetchSpy.mock.calls[0][1]?.signal as AbortSignal;
+      expect(sentSignal.aborted).toBe(false);
+
+      act(() => {
+        window.dispatchEvent(new Event("pagehide"));
+      });
+      expect(sentSignal.aborted).toBe(true);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

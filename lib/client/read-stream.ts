@@ -18,6 +18,7 @@ export async function readRippleStream(
   response: Response,
   onEvent: (event: RippleStreamEvent) => void,
   signal?: AbortSignal,
+  onSkippedLine?: (rawLine: string) => void,
 ): Promise<StreamReadResult> {
   if (signal?.aborted) {
     return { outcome: "aborted", skippedLines: 0 };
@@ -47,12 +48,14 @@ export async function readRippleStream(
       parsed = JSON.parse(line);
     } catch {
       skippedLines += 1;
+      onSkippedLine?.(line);
       return null;
     }
 
     const validated = streamEventSchema.safeParse(parsed);
     if (!validated.success) {
       skippedLines += 1;
+      onSkippedLine?.(line);
       return null;
     }
 

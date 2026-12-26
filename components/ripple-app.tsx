@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActionList } from "@/components/action-list";
 import { EventForm } from "@/components/event-form";
 import { EvidencePanel } from "@/components/evidence-panel";
@@ -12,6 +12,7 @@ import {
   RunStatus,
   classifyRunFailure,
 } from "@/components/run-status";
+import { getAccessCode, setAccessCode } from "@/lib/client/access-code";
 import {
   useRippleRun,
   type UseRippleRunOptions,
@@ -26,32 +27,64 @@ export interface RippleAppProps {
 }
 
 export function RippleApp({ runOptions, onOpenSaved }: RippleAppProps = {}) {
-  const { phase, run, error, isPractice, start, cancel, reset } =
+  const { phase, run, error, refusalKind, isPractice, start, cancel, reset } =
     useRippleRun(runOptions);
   const [lastRequest, setLastRequest] = useState<RippleRequest | null>(null);
   const [userSelectedLinkId, setUserSelectedLinkId] = useState<string | null>(
     null,
   );
   const [hasUserSelected, setHasUserSelected] = useState(false);
+  const [accessCodeValue, setAccessCodeValue] = useState<string | null>(null);
+  const [codeBoxKeptOpen, setCodeBoxKeptOpen] = useState(false);
   const evidenceContainerRef = useRef<HTMLDivElement>(null);
+  const accessCodeInputRef = useRef<HTMLInputElement>(null);
 
   const isTooLittleNews =
     (phase === "failed" || phase === "refused") &&
     classifyRunFailure(error) === "too_little_news";
-  const showForm = phase === "idle" || isTooLittleNews;
+  const isAccessRefusal = phase === "refused" && refusalKind === "access_code";
+  const isInvalidRefusal =
+    phase === "refused" && refusalKind === "invalid_request";
+  const isNotConfiguredRefusal =
+    phase === "refused" && refusalKind === "not_configured";
+
+  const showAccessCodeBox = codeBoxKeptOpen || isAccessRefusal;
+
+  // Focus the access-code box whenever the server asks for one (401).
+  useEffect(() => {
+    if (isAccessRefusal) {
+      accessCodeInputRef.current?.focus();
+    }
+  }, [isAccessRefusal]);
+
+  const showForm =
+    phase === "idle" ||
+    isTooLittleNews ||
+    isAccessRefusal ||
+    isInvalidRefusal ||
+    isNotConfiguredRefusal;
+
+  function resolveCurrentCode(): string {
+    return accessCodeValue !== null ? accessCodeValue : getAccessCode();
+  }
 
   function handleStart(request: RippleRequest) {
+    const code = resolveCurrentCode();
     setLastRequest(request);
     setUserSelectedLinkId(null);
     setHasUserSelected(false);
-    start(request);
+    if (showAccessCodeBox) {
+      setCodeBoxKeptOpen(true);
+    }
+    setAccessCode(code);
+    start(request, { accessCode: code });
   }
 
   function handleRetry() {
     if (!lastRequest) return;
     setUserSelectedLinkId(null);
     setHasUserSelected(false);
-    start(lastRequest);
+    start(lastRequest, { accessCode: resolveCurrentCode() });
   }
 
   function handleNewEvent() {
@@ -103,6 +136,61 @@ export function RippleApp({ runOptions, onOpenSaved }: RippleAppProps = {}) {
     phase === "done" ||
     phase === "cancelled";
 
+  const formKey =
+    isTooLittleNews ||
+    isAccessRefusal ||
+    isInvalidRefusal ||
+    isNotConfiguredRefusal
+      ? "kept-answers"
+      : "fresh";
+
+  const accessCodeField = showAccessCodeBox ? (
+    <div className="flex flex-col gap-2 rounded-lg border border-line bg-page p-4">
+      <label
+        htmlFor="ripple-access-code"
+        className="text-[14px] font-semibold leading-5 text-ink"
+      >
+        Access code
+      </label>
+      <input
+        ref={accessCodeInputRef}
+        id="ripple-access-code"
+        name="accessCode"
+        type="password"
+        autoComplete="off"
+        spellCheck={false}
+        value={accessCodeValue ?? getAccessCode()}
+        onChange={(e) => {
+          setAccessCodeValue(e.target.value);
+          setAccessCode(e.target.value);
+        }}
+        placeholder="Enter access code"
+        aria-invalid={isAccessRefusal}
+        aria-describedby={
+          isAccessRefusal
+            ? "ripple-access-code-error ripple-access-code-hint"
+            : "ripple-access-code-hint"
+        }
+        className="min-h-[44px] w-full rounded-lg border border-field bg-card px-4 py-2 text-[16px] leading-6 text-ink placeholder:text-quiet"
+      />
+      {isAccessRefusal && error ? (
+        <p
+          id="ripple-access-code-error"
+          role="alert"
+          className="text-[14px] font-medium leading-5 text-caution"
+        >
+          {error}
+        </p>
+      ) : null}
+      <p
+        id="ripple-access-code-hint"
+        className="text-[14px] leading-5 text-quiet"
+      >
+        Kept only until you close this tab.
+      </p>
+    </div>
+  ) : null;
+
   return (
     <div className="flex min-h-screen flex-col bg-page text-ink">
       <header className="border-b border-line bg-card">
@@ -147,11 +235,42 @@ export function RippleApp({ runOptions, onOpenSaved }: RippleAppProps = {}) {
                 {FAILURE_MESSAGES.too_little_news}
               </div>
             ) : null}
+
+            {isInvalidRefusal && error ? (
+              <div
+                role="alert"
+                className="mx-auto w-full max-w-2xl rounded-lg border border-caution bg-card p-4 text-[14px] font-medium leading-5 text-caution"
+              >
+                {error}
+              </div>
+            ) : null}
+
+            {isNotConfiguredRefusal && error ? (
+              <div
+                role="alert"
+                className="mx-auto flex w-full max-w-2xl flex-col gap-2 rounded-lg border border-caution bg-card p-4 text-[14px] font-medium leading-5 text-caution"
+              >
+                <p>{error}</p>
+                {onOpenSaved ? (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={onOpenSaved}
+                      className="min-h-[44px] cursor-pointer rounded-lg border border-field bg-card px-4 py-2 text-[14px] font-medium text-ink hover:bg-page"
+                    >
+                      Open the saved example
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
             <EventForm
-              key={isTooLittleNews ? "too-little-news" : "fresh"}
+              key={formKey}
               onSubmit={handleStart}
               onOpenSaved={onOpenSaved}
               initialValue={lastRequest ?? undefined}
+              beforeSubmit={accessCodeField}
             />
           </div>
         ) : (

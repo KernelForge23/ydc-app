@@ -143,4 +143,113 @@ describe("RippleApp B6 integration", () => {
       "Pune",
     );
   });
+
+  it("handles missing code -> wrong code -> right code without losing form answers", async () => {
+    window.sessionStorage.clear();
+    const seenCodes: string[] = [];
+    const fetcher = vi.fn(
+      (_request: RippleRequest, _signal: AbortSignal, accessCode: string) => {
+        void _request;
+        void _signal;
+        seenCodes.push(accessCode);
+        if (accessCode !== "right-code") {
+          return new Response(
+            JSON.stringify({
+              error: "access_code",
+              message: "Live runs need the right access code.",
+            }),
+            { status: 401, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return streamOf([
+          {
+            type: "start",
+            id: "r-auth-ok",
+            startedAt: bakerySample.startedAt,
+            request: bakerySample.request,
+          },
+          { type: "done" },
+        ]);
+      },
+    );
+
+    render(<RippleApp runOptions={{ fetcher }} />);
+
+    // Box is hidden initially
+    expect(screen.queryByLabelText("Access code")).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use the bakery example" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Enter the access code to start a live run."),
+      ).toBeTruthy();
+    });
+    expect(
+      (screen.getByLabelText("News event") as HTMLInputElement).value,
+    ).toBe(bakerySample.request.event);
+
+    // Wrong code
+    const codeInput = screen.getByLabelText("Access code") as HTMLInputElement;
+    fireEvent.change(codeInput, { target: { value: "wrong-code" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("That code didn't work.")).toBeTruthy();
+    });
+    expect((screen.getByLabelText("City") as HTMLInputElement).value).toBe(
+      "Pune",
+    );
+
+    // Right code
+    fireEvent.change(screen.getByLabelText("Access code"), {
+      target: { value: "right-code" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Done. 0 of 0 links have a source.")).toBeTruthy();
+    });
+    expect(seenCodes).toEqual(["", "wrong-code", "right-code"]);
+    expect(window.sessionStorage.getItem("ripple-access-code")).toBe(
+      "right-code",
+    );
+  });
+
+  it("shows 503 not-configured message with saved example option and keeps form answers", async () => {
+    const onOpenSaved = vi.fn();
+    const fetcher = vi.fn(
+      () =>
+        new Response(
+          JSON.stringify({ error: "not_configured", message: "No keys" }),
+          { status: 503, headers: { "Content-Type": "application/json" } },
+        ),
+    );
+
+    render(<RippleApp runOptions={{ fetcher }} onOpenSaved={onOpenSaved} />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use the bakery example" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "Live runs aren't set up yet. You can open the saved example.",
+        ),
+      ).toBeTruthy();
+    });
+    expect((screen.getByLabelText("City") as HTMLInputElement).value).toBe(
+      "Pune",
+    );
+    const savedBtns = screen.getAllByRole("button", {
+      name: "Open the saved example",
+    });
+    fireEvent.click(savedBtns[0]);
+    expect(onOpenSaved).toHaveBeenCalledTimes(1);
+  });
 });
