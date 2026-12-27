@@ -1,5 +1,9 @@
 const STORAGE_KEY = "ripple-access-code";
 
+/** Shown at every box that asks for the code. It says where the code is, never what it is. */
+export const WHERE_TO_FIND_CODE =
+  "Judges: you can find the access code at the end of our project description.";
+
 /**
  * Reads the access code from sessionStorage only (never localStorage, URL, or logs).
  * Returns an empty string during SSR or when storage is unavailable.
