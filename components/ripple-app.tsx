@@ -19,7 +19,7 @@ import { FAILURE_MESSAGES, RunStatus, classifyRunFailure } from "@/components/ru
 import { SectionNav } from "@/components/section-nav";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { getAccessCode, setAccessCode } from "@/lib/client/access-code";
+import { getAccessCode, setAccessCode, WHERE_TO_FIND_CODE } from "@/lib/client/access-code";
 import { formatSavedRunDate, triggerRunDownload } from "@/lib/client/saved-run";
 import {
   ACCESS_CODE_HEADER,
@@ -483,6 +483,7 @@ export function RippleApp({
         </p>
       ) : null}
       <p id="ripple-access-code-hint" className="text-[16px] leading-6 text-quiet">
+        <strong className="block text-ink">{WHERE_TO_FIND_CODE}</strong>
         Kept only until you close this tab.
       </p>
     </div>

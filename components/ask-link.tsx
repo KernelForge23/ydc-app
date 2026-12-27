@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { getSafeWebUrl } from "@/components/evidence-panel";
+import { WHERE_TO_FIND_CODE } from "@/lib/client/access-code";
 import { MAX_INPUT_LENGTH, askRequestSchema } from "@/lib/ripple/schema";
 import type { AskAnswer, AskRequest } from "@/lib/ripple/types";
 
@@ -172,8 +173,12 @@ export function AskLink({
               value={accessCode}
               onChange={(e) => onAccessCodeChange(e.target.value)}
               placeholder="Enter access code"
+              aria-describedby={`${codeId}-hint`}
               className="field"
             />
+            <p id={`${codeId}-hint`} className="text-[16px] font-bold leading-6">
+              {WHERE_TO_FIND_CODE}
+            </p>
           </div>
         ) : null}
       </form>

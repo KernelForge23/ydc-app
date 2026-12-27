@@ -2,6 +2,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { bakerySample } from "@/data/bakery-sample";
+import { WHERE_TO_FIND_CODE } from "@/lib/client/access-code";
 import { getSavedBakeryRun } from "@/lib/client/saved-run";
 import type {
   AskRequest,
@@ -195,6 +196,9 @@ describe("RippleApp B6 integration", () => {
         screen.getByText("Enter the access code to start a live run."),
       ).toBeTruthy();
     });
+    // Judges learn where the code is, next to the box and from a screen reader too.
+    expect(screen.getByText(WHERE_TO_FIND_CODE)).toBeTruthy();
+    expect(screen.getByLabelText("Access code").getAttribute("aria-describedby")).toContain("ripple-access-code-hint");
     expect(
       (screen.getByLabelText("News event") as HTMLInputElement).value,
     ).toBe(bakerySample.request.event);
@@ -477,6 +481,8 @@ describe("RippleApp B10 company cards and ask flow", () => {
     });
 
     const codeInputs = screen.getAllByLabelText("Access code");
+    const hintId = codeInputs[codeInputs.length - 1].getAttribute("aria-describedby")!;
+    expect(document.getElementById(hintId)?.textContent).toBe(WHERE_TO_FIND_CODE);
     fireEvent.change(codeInputs[codeInputs.length - 1], {
       target: { value: "secret-123" },
     });
