@@ -34,54 +34,20 @@ const STRESS_LINKS: RippleLink[] = [
 ];
 
 export function DevMapPreview() {
-  const [selectedStandard, setSelectedStandard] = useState<string | null>("l-3");
-  const [selectedRoomy, setSelectedRoomy] = useState<string | null>("l-3");
+  const [selected, setSelected] = useState<string | null>("l-3");
 
   return (
-    <>
-      <section className="rounded-lg border border-line bg-card p-6 sm:p-8">
-        <h2 className="text-[18px] font-semibold leading-7 text-ink">
-          12-link map — Option A: Standard spacing (row gap 32 px)
-        </h2>
-        <p className="mt-2 mb-4 text-[14px] leading-5 text-quiet">
-          Layout preview with placeholder labels — not live evidence. Four
-          columns are 852 px wide.
-        </p>
-        <RippleMap
-          nodes={STRESS_NODES}
-          links={STRESS_LINKS}
-          selectedLinkId={selectedStandard}
-          onSelectLink={setSelectedStandard}
-          spacing="standard"
-          hint={
-            selectedStandard
-              ? `Selected link ID: ${selectedStandard}. Click another link to compare.`
-              : "Select any link to highlight its path."
-          }
-        />
-      </section>
-
-      <section className="rounded-lg border border-line bg-card p-6 sm:p-8">
-        <h2 className="text-[18px] font-semibold leading-7 text-ink">
-          12-link map — Option B: Roomy spacing (row gap 52 px)
-        </h2>
-        <p className="mt-2 mb-4 text-[14px] leading-5 text-quiet">
-          Layout preview with placeholder labels — not live evidence. Same 852
-          px width with extra vertical breathing room between rows.
-        </p>
-        <RippleMap
-          nodes={STRESS_NODES}
-          links={STRESS_LINKS}
-          selectedLinkId={selectedRoomy}
-          onSelectLink={setSelectedRoomy}
-          spacing="roomy"
-          hint={
-            selectedRoomy
-              ? `Selected link ID: ${selectedRoomy}. Click another link to compare.`
-              : "Select any link to highlight its path."
-          }
-        />
-      </section>
-    </>
+    <section className="panel p-6">
+      <h2 className="title">The fullest map: 12 links</h2>
+      <p className="mb-6 mt-2 text-quiet">Layout check with placeholder labels, not live evidence.</p>
+      <RippleMap
+        nodes={STRESS_NODES}
+        links={STRESS_LINKS}
+        selectedLinkId={selected}
+        onSelectLink={setSelected}
+        isComplete
+        drawInOrder
+      />
+    </section>
   );
 }

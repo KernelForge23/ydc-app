@@ -105,7 +105,7 @@ describe("EvidencePanel", () => {
       if (link.id === "l-freight-packaging") {
         expect(
           screen.getByText(
-            "We found no source for this. Treat it as a possibility, not a fact.",
+            "We found no source that supports this. Treat it as a possibility, not a fact.",
           ),
         ).toBeTruthy();
       }

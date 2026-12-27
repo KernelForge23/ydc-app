@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { formatIsoDate, getSafeWebUrl } from "@/components/evidence-panel";
+import { ChevronIcon } from "@/components/icons";
 import type { Source } from "@/lib/ripple/types";
 
 export interface ReportListProps {
@@ -40,42 +41,33 @@ export function ReportList({
   const reportWord = reports.length === 1 ? "report" : "reports";
 
   return (
-    <div className="flex flex-col gap-2">
-      <p className="max-w-3xl text-[16px] leading-6 text-ink">{summary}</p>
+    <div className="flex flex-col gap-3">
+      <p className="max-w-[70ch] text-[19px] leading-7">{summary}</p>
 
       {reports.length > 0 ? (
-        <details className="rounded-lg border border-line bg-page px-4 py-1">
-          <summary className="flex min-h-[44px] cursor-pointer items-center text-[14px] font-medium leading-5 text-accent min-[900px]:min-h-[32px]">
-            Based on {reports.length} {reportWord}
+        <details className="fold">
+          <summary className="-ml-2 inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[16px] font-bold text-accent hover:bg-page">
+            <ChevronIcon className="fold-arrow h-4 w-4" />
+            <span>
+              Based on {reports.length} {reportWord}
+            </span>
           </summary>
 
-          <ul className="mt-2 flex flex-col gap-2 border-t border-line pt-2 text-[14px] leading-5">
+          <ul className="mt-1 flex flex-col gap-3 border-l-4 border-line pl-4 text-[16px] leading-6">
             {reports.map((report) => {
               const safeUrl = getSafeWebUrl(report.url);
               return (
-                <li
-                  key={report.id}
-                  className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-2"
-                >
-                  <span className="font-semibold text-ink">
-                    {report.publisher || "Unknown publisher"}
-                  </span>
-                  <span className="text-quiet">
-                    {formatIsoDate(report.publishedAt)}
-                  </span>
+                <li key={report.id}>
+                  <span className="font-bold">{report.publisher || "Unknown publisher"}</span>
+                  <span aria-hidden="true">, </span>
+                  <span className="text-quiet">{formatIsoDate(report.publishedAt)}</span>
+                  <br />
                   {safeUrl ? (
-                    <a
-                      href={safeUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="break-words text-accent underline underline-offset-2 hover:opacity-85"
-                    >
+                    <a href={safeUrl} target="_blank" rel="noopener noreferrer" className="text-link">
                       {report.title || safeUrl}
                     </a>
                   ) : (
-                    <span className="break-words text-ink">
-                      {report.title || "Source link unavailable"}
-                    </span>
+                    <span className="break-words">{report.title || "Source link unavailable"}</span>
                   )}
                 </li>
               );

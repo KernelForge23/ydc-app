@@ -1,5 +1,6 @@
 "use client";
 
+import { AlertIcon, CheckIcon, StopIcon } from "@/components/icons";
 import type { RunPhase } from "@/lib/client/use-ripple-run";
 import type { RippleRun } from "@/lib/ripple/types";
 
@@ -115,86 +116,67 @@ export function RunStatus({
     error.trim().length > 0 &&
     error.trim() !== FAILURE_MESSAGES.failed;
 
+  if (!isFailure) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <p className="sr-only" role="status" aria-live="polite">
+          {majorAnnouncement}
+        </p>
+        <p className="flex items-center gap-3 text-[20px] font-extrabold leading-7 tracking-tight">
+          {phase === "done" ? (
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-supported text-card">
+              <CheckIcon />
+            </span>
+          ) : phase === "cancelled" ? (
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-caution text-card">
+              <StopIcon className="h-4 w-4" />
+            </span>
+          ) : phase === "running" ? (
+            <span aria-hidden="true" className="mx-2 h-4 w-4 shrink-0 rounded-full bg-signal pulse-ring" />
+          ) : null}
+          <span className="pt-0.5">{statusText}</span>
+        </p>
+
+        {phase === "running" && onStop ? (
+          <button type="button" onClick={onStop} className="btn btn-line">
+            Stop
+          </button>
+        ) : null}
+        {phase !== "running" && onRetry ? (
+          <button type="button" onClick={onRetry} className="btn btn-line">
+            Start again
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-col gap-4">
-      {!isFailure ? (
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <p className="sr-only" role="status" aria-live="polite">
-            {majorAnnouncement}
+    <div role="alert" className="flex flex-col gap-5 sm:flex-row sm:items-start">
+      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-caution text-card">
+        <AlertIcon className="h-6 w-6" />
+      </span>
+      <div className="flex flex-col gap-4">
+        <div>
+          <p className="text-[22px] font-extrabold leading-8 tracking-tight">
+            {FAILURE_MESSAGES[failureKind!]}
           </p>
-          <p
-            className={[
-              "text-[14px] font-semibold leading-5",
-              phase === "done"
-                ? "text-supported"
-                : phase === "cancelled"
-                  ? "text-caution"
-                  : "text-quiet",
-            ].join(" ")}
-          >
-            {statusText}
-          </p>
-
-          <div className="flex flex-wrap gap-2">
-            {phase === "running" && onStop ? (
-              <button
-                type="button"
-                onClick={onStop}
-                className="min-h-[44px] cursor-pointer rounded-lg border border-field bg-card px-4 py-2 text-[14px] font-medium text-ink hover:bg-page"
-              >
-                Stop
-              </button>
-            ) : null}
-
-            {phase !== "running" && onRetry ? (
-              <button
-                type="button"
-                onClick={onRetry}
-                className="min-h-[44px] cursor-pointer rounded-lg bg-accent px-4 py-2 text-[14px] font-medium text-card hover:opacity-95"
-              >
-                Start again
-              </button>
-            ) : null}
-          </div>
+          {showReason ? <p className="text-quiet">{error}</p> : null}
         </div>
-      ) : null}
 
-      {isFailure && failureKind ? (
-        <div
-          role="alert"
-          className="flex flex-col gap-4 rounded-lg border border-caution bg-page p-4"
-        >
-          <div className="flex flex-col gap-1">
-            <p className="text-[16px] font-semibold leading-6 text-caution">
-              {FAILURE_MESSAGES[failureKind]}
-            </p>
-            {showReason ? (
-              <p className="text-[14px] leading-5 text-ink">{error}</p>
-            ) : null}
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {onRetry ? (
-              <button
-                type="button"
-                onClick={onRetry}
-                className="min-h-[44px] cursor-pointer rounded-lg bg-accent px-4 py-2 text-[14px] font-semibold text-card hover:opacity-95"
-              >
-                Try again
-              </button>
-            ) : null}
-            {onOpenSaved ? (
-              <button
-                type="button"
-                onClick={onOpenSaved}
-                className="min-h-[44px] cursor-pointer rounded-lg border border-field bg-card px-4 py-2 text-[14px] font-medium text-ink hover:bg-page"
-              >
-                Open the saved example
-              </button>
-            ) : null}
-          </div>
+        <div className="flex flex-wrap gap-3">
+          {onRetry ? (
+            <button type="button" onClick={onRetry} className="btn btn-go">
+              Try again
+            </button>
+          ) : null}
+          {onOpenSaved ? (
+            <button type="button" onClick={onOpenSaved} className="btn btn-line">
+              Open the saved example
+            </button>
+          ) : null}
         </div>
-      ) : null}
+      </div>
     </div>
   );
 }

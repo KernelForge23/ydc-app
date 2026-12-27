@@ -139,6 +139,12 @@ describe("pages", () => {
     expect(aiMock).not.toHaveBeenCalled();
   });
 
+  it("never opens a shop, even when it is the closest match", async () => {
+    searchMock.mockResolvedValue([result("https://www.tradeindia.com/freight", fact(0)), result("https://site0.in/story", fact(0))]);
+    expect((await run(makeLinks(1))).sources.map(({ url }) => url)).toEqual(["https://site0.in/story"]);
+    expect(extractMock).toHaveBeenCalledTimes(1);
+  });
+
   it("chooses 3 pages from different publishers, with the closest match always in", () => {
     const pages = choosePages([
       result("https://closest.in/1", "a"), result("https://www.reuters.com/1", "b", { pageAge: "2026-12-01" }),
@@ -192,6 +198,104 @@ it("counts one agency story on two sites once, even when it is edited", async ()
   const [link] = (await run(makeLinks(1))).links;
   expect(link.evidence).toHaveLength(2);
   expect(link.scoreParts?.independence).toBe(10);
+});
+
+describe("a second search", () => {
+  /** The first words find nothing useful for these links, and the second words find the fact. */
+  const needsSecond = (...ids: string[]) =>
+    searchMock.mockImplementation(async ({ query }) => {
+      const id = query.replace("again ", "");
+      const isUseful = query !== id || !ids.includes(id);
+      const n = id.slice(2);
+      return isUseful ? [result(`https://site${n}.in/story`, fact(n))] : [result(`https://useless${n}.in/story`, fact("x"))];
+    });
+  const runTwice = (links: RippleLink[], options = {}) => {
+    const secondQueries = new Map(links.map(({ id }) => [id, `again ${id}`]));
+    return gatherEvidence({ links, queries: new Map(links.map(({ id }) => [id, id])), secondQueries }, { now, ...options });
+  };
+  const searches = () => searchMock.mock.calls.map(([{ query }]) => query);
+  const claimsOf = (call: number) => (aiMock.mock.calls[call][0].input as Input).claims.map(({ claim }) => claim);
+
+  it("runs only for the links without support, and nobody waits for it", async () => {
+    needsSecond("l-1");
+    const links = makeLinks(3);
+    const sent: RippleStreamEvent[] = [];
+    const found = await runTwice(links, { send: (event: RippleStreamEvent) => sent.push(event) });
+    expect(searches()).toEqual(["l-0", "l-1", "l-2", "again l-1"]);
+    expect(claimsOf(1)).toEqual([links[1].claim]);
+    expect(found.links.map(({ id, status }) => [id, status])).toEqual([["l-0", "limited"], ["l-1", "limited"], ["l-2", "limited"]]);
+    // Each link is sent once, so nobody sees "unproven" turn into something else.
+    expect(sent.flatMap((event) => (event.type === "link" ? [event.link.id] : []))).toEqual(["l-0", "l-2", "l-1"]);
+  });
+
+  it("still accepts only quotes that are on the page", async () => {
+    needsSecond("l-0");
+    suggests(({ claims, pages }) => [quote(claims[0].id, pages[0].id, "Freight costs on route 0 doubled because of the disruption.")]);
+    const found = await runTwice(makeLinks(1));
+    expect(searches()).toHaveLength(2);
+    expect(found.links[0]).toMatchObject({ status: "unproven", evidence: [] });
+  });
+
+  it("does not ask about the same pages again", async () => {
+    searchMock.mockResolvedValue([result("https://useless.in/story", fact("x"))]);
+    expect((await runTwice(makeLinks(1))).links[0].status).toBe("unproven");
+    expect(searchMock).toHaveBeenCalledTimes(2);
+    expect(aiMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a quote against the link from the first search", async () => {
+    needsSecond("l-0");
+    suggests(({ claims, pages }) =>
+      pages.map((page) => page.text.includes(fact(0)) ? quote(claims[0].id, page.id, fact(0)) : quote(claims[0].id, page.id, fact("x"), "contradicts")));
+    const { links: [link], sources } = await runTwice(makeLinks(1));
+    expect(link.evidence.map(({ stance }) => stance)).toEqual(["contradicts", "supports"]);
+    expect(link.status).toBe("disputed");
+    expect(sources).toHaveLength(2);
+  });
+
+  it("makes up for a first search that failed", async () => {
+    searchMock.mockImplementation(async ({ query }) => {
+      if (query === "l-0") throw new YouError("search", "timeout");
+      return [result("https://site0.in/story", fact(0))];
+    });
+    expect(await runTwice(makeLinks(1))).toMatchObject({ links: [{ status: "limited" }], failedLinks: 0 });
+  });
+
+  it("changes nothing when it fails itself", async () => {
+    searchMock.mockImplementation(async ({ query }) => {
+      if (query.startsWith("again")) throw new YouError("search", "timeout");
+      return [result("https://useless.in/story", fact("x"))];
+    });
+    expect(await runTwice(makeLinks(1))).toMatchObject({ links: [{ status: "unproven" }], failedLinks: 0 });
+
+    needsSecond("l-0");
+    aiMock.mockReset().mockResolvedValueOnce({ quotes: [] } as never).mockRejectedValueOnce(new AiError("timeout"));
+    expect(await runTwice(makeLinks(1))).toMatchObject({ links: [{ status: "unproven" }], failedLinks: 0 });
+  });
+
+  it("is skipped when Gemini is down, or when the run is already slow", async () => {
+    needsSecond("l-0");
+    aiMock.mockRejectedValue(new AiError("timeout"));
+    expect((await runTwice(makeLinks(1))).failedLinks).toBe(1);
+    expect(searches()).toEqual(["l-0"]);
+
+    const clock = vi.spyOn(performance, "now").mockReturnValueOnce(0).mockReturnValue(31_000);
+    suggests(honest);
+    expect((await runTwice(makeLinks(1))).links[0].status).toBe("unproven");
+    clock.mockRestore();
+    expect(searches()).toEqual(["l-0", "l-0"]);
+  });
+
+  it("stops when the user leaves", async () => {
+    const user = new AbortController();
+    searchMock.mockImplementation(async ({ query }) => {
+      if (query.startsWith("again")) { user.abort(); throw new YouError("search", "cancelled"); }
+      return [result("https://useless.in/story", fact("x"))];
+    });
+    const sent = vi.fn();
+    await expect(runTwice(makeLinks(1), { signal: user.signal, send: sent })).rejects.toThrow();
+    expect(sent).not.toHaveBeenCalled();
+  });
 });
 
 describe("when the credit runs out", () => {

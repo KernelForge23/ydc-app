@@ -25,6 +25,12 @@ const SITES: Record<Exclude<Tier, "other">, string[]> = {
   ],
 };
 
+/** Shops and trade directories. A price list can never show why a price changed. */
+const SHOPS = [
+  "tradeindia.com", "indiamart.com", "exportersindia.com", "justdial.com", "volza.com",
+  "alibaba.com", "accio.com", "made-in-china.com", "amazon.in", "amazon.com", "flipkart.com",
+];
+
 const PUBLISHERS: Record<string, string> = {
   "pib.gov.in": "Press Information Bureau",
   "rbi.org.in": "Reserve Bank of India",
@@ -78,6 +84,8 @@ export function tierOf(url: string): Tier {
   }
   return "other";
 }
+
+export const isShop = (url: string): boolean => SHOPS.some((site) => belongsTo(hostOf(url), site));
 
 export function publisherOf(url: string): string {
   const host = hostOf(url);

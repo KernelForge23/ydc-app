@@ -5,7 +5,7 @@ import { bakerySample } from "@/data/bakery-sample";
 import { LinkList } from "./link-list";
 
 describe("LinkList", () => {
-  it("lists links ordered by level, toggles inline evidence, and closes on Escape returning focus", () => {
+  it("follows one line to its end before the next, toggles inline evidence, and closes on Escape returning focus", () => {
     const onSelect = vi.fn();
     const onClose = vi.fn();
 
@@ -26,8 +26,8 @@ describe("LinkList", () => {
     expect(buttons.map((b) => b.getAttribute("data-link-list-btn"))).toEqual([
       "l-event-freight",
       "l-freight-oil",
-      "l-freight-packaging",
       "l-oil-bakery",
+      "l-freight-packaging",
     ]);
 
     fireEvent.click(buttons[1]);

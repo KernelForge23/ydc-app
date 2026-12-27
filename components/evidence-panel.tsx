@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useMemo } from "react";
-import { LINK_STATUS_STYLES, StatusLabel } from "@/components/status-label";
+import { CheckIcon, ChevronIcon, CrossIcon } from "@/components/icons";
+import { LINK_STATUS_STYLES, StatusLabel, statusWord } from "@/components/status-label";
 import type { Evidence, RippleLink, ScoreParts, Source } from "@/lib/ripple/types";
 
 export interface EvidencePanelProps {
@@ -13,6 +14,8 @@ export interface EvidencePanelProps {
   runStartedAt?: string | null;
   /** Only show "We found no recent evidence against this." after the run finishes. */
   isDone: boolean;
+  /** The run ended before every link was checked. */
+  isStopped?: boolean;
   /** Optional footer slot (used by AskLink in Phase B10). */
   footerSlot?: React.ReactNode;
   /** Inline mode when opened inside a phone LinkList card (drops outer card box & duplicate title). */
@@ -172,60 +175,37 @@ function buildScoreRows(
   ];
 }
 
-function EvidenceCard({
-  item,
-  source,
-  stance,
-}: {
-  item: Evidence;
-  source: Source | undefined;
-  stance: "supports" | "contradicts";
-}) {
+/** One quote, highlighted as if in the article, with the page it comes from. */
+function EvidenceCard({ item, source }: { item: Evidence; source: Source | undefined }) {
   const safeUrl = source ? getSafeWebUrl(source.url) : null;
-  const borderClass =
-    stance === "supports" ? "border-l-supported" : "border-l-caution";
 
   return (
-    <article
-      className={`min-w-0 rounded-lg border border-line border-l-4 ${borderClass} bg-page p-4`}
-    >
-      <blockquote className="break-words text-[16px] leading-6 text-ink">
-        “{item.quote}”
+    <article className="min-w-0">
+      <blockquote className="break-words text-[19px] leading-8 text-ink">
+        <mark className="quote-mark">“{item.quote}”</mark>
       </blockquote>
 
-      {item.directness === "implies" ? (
-        <p className="mt-2 text-[14px] leading-5 text-quiet">
-          The source suggests this but does not say it directly.
-        </p>
-      ) : null}
-
-      <div className="mt-2 flex min-w-0 flex-col gap-1 border-t border-line pt-2 text-[14px] leading-5">
+      <div className="mt-2 min-w-0 text-[16px] leading-6">
         {source ? (
           <>
             <p className="break-words text-quiet">
-              <span className="font-semibold text-ink">
-                {source.publisher || "Unknown publisher"}
-              </span>{" "}
-              · {formatIsoDate(source.publishedAt)}
+              <span className="font-bold text-ink">{source.publisher || "Unknown publisher"}</span>
+              {`, ${formatIsoDate(source.publishedAt)}`}
             </p>
             {safeUrl ? (
-              <a
-                href={safeUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="break-words font-medium text-accent underline underline-offset-2 hover:opacity-85"
-              >
+              <a href={safeUrl} target="_blank" rel="noopener noreferrer" className="text-link">
                 {source.title || safeUrl}
               </a>
             ) : (
-              <p className="break-words text-ink">
-                {source.title || "Source link unavailable"}
-              </p>
+              <p className="break-words text-ink">{source.title || "Source link unavailable"}</p>
             )}
           </>
         ) : (
           <p className="text-quiet">Source details unavailable.</p>
         )}
+        {item.directness === "implies" ? (
+          <p className="mt-1 text-quiet">The source suggests this but does not say it directly.</p>
+        ) : null}
       </div>
     </article>
   );
@@ -238,6 +218,7 @@ export function EvidencePanel({
   sources,
   runStartedAt,
   isDone,
+  isStopped = false,
   footerSlot,
   embedded = false,
   announceChanges = true,
@@ -256,13 +237,8 @@ export function EvidencePanel({
 
   if (!link) {
     return (
-      <aside
-        aria-label="Evidence panel"
-        className="min-w-0 rounded-lg border border-line bg-card p-6"
-      >
-        <p className="text-[16px] leading-6 text-quiet">
-          Select any link to see its evidence.
-        </p>
+      <aside aria-label="Evidence panel" className="panel min-w-0 p-6 sm:p-8">
+        <p className="text-quiet">Select any link to see its evidence.</p>
       </aside>
     );
   }
@@ -292,7 +268,7 @@ export function EvidencePanel({
   const style = LINK_STATUS_STYLES[link.status];
   const liveSummary = showScore
     ? `${heading}. ${style.label}, ${link.score} of 100.`
-    : `${heading}. ${style.label}.`;
+    : `${heading}. ${statusWord(link.status, isStopped)}.`;
 
   const scoreRows =
     showScore && link.scoreParts
@@ -304,9 +280,7 @@ export function EvidencePanel({
     <aside
       aria-label="Evidence panel"
       className={
-        embedded
-          ? "flex min-w-0 flex-col gap-4 p-4"
-          : "flex min-w-0 flex-col gap-4 rounded-lg border border-line bg-card p-6"
+        embedded ? "flex min-w-0 flex-col gap-6 p-4" : "panel flex min-w-0 flex-col gap-7 p-6 sm:p-8"
       }
     >
       {/* Politely announce label/score changes while preserving focus in place */}
@@ -316,107 +290,81 @@ export function EvidencePanel({
         </p>
       ) : null}
 
-      {/* 1. Heading, status label, and score (skipped when embedded under LinkList header) */}
+      {/* 1. Heading, claim, status label and score. On phones the link's button shows them. */}
       {!embedded ? (
-        <>
-          <div className="flex flex-col gap-2 border-b border-line pb-4">
-            <h2 className="break-words text-[18px] font-semibold leading-7 text-ink">
-              {heading}
-            </h2>
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <StatusLabel status={link.status} />
-              {showScore ? (
-                <span className="text-[14px] font-semibold leading-5 text-ink">
-                  {link.score} / 100
-                </span>
-              ) : null}
-            </div>
-
-            {link.status === "disputed" && showScore ? (
-              <p className="rounded-lg border border-caution/40 bg-page px-4 py-2 text-[14px] leading-5 text-quiet">
-                {link.score} counts only the supporting evidence. A recent source
-                disagrees.
-              </p>
+        <div className="flex flex-col gap-3">
+          <h2 className="break-words text-[26px] font-extrabold leading-8 tracking-tight text-balance">
+            {heading}
+          </h2>
+          <p className="break-words text-quiet">{link.claim}</p>
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+            <StatusLabel status={link.status} isStopped={isStopped} className="text-[18px]" />
+            {showScore ? (
+              <span className="text-[20px] font-extrabold tabular-nums">{link.score} / 100</span>
             ) : null}
           </div>
+          {showScore ? <Bar key={link.id} value={link.score!} max={100} className={style.textClass} /> : null}
+        </div>
+      ) : null}
 
-          {/* 2. The claim */}
-          <p className="break-words text-[16px] leading-6 text-ink">{link.claim}</p>
-        </>
-      ) : link.status === "disputed" && showScore ? (
-        <p className="rounded-lg border border-caution/40 bg-page px-4 py-2 text-[14px] leading-5 text-quiet">
-          {link.score} counts only the supporting evidence. A recent source
-          disagrees.
+      {link.status === "disputed" && showScore ? (
+        <p className="note">
+          {link.score} counts only the supporting evidence. A recent source disagrees.
         </p>
       ) : null}
 
-      {/* Status-specific guidance */}
+      {/* 2. Status-specific guidance */}
       {link.status === "checking" ? (
-        <p className="rounded-lg border border-line bg-page p-4 text-[14px] leading-5 text-quiet">
-          We&apos;re looking for evidence for this link.
+        <p className="note">
+          {isStopped
+            ? "The run ended before this link was checked."
+            : "We're looking for evidence for this link."}
         </p>
       ) : null}
 
       {link.status === "unproven" ? (
-        <p className="rounded-lg border border-line bg-page p-4 text-[14px] leading-5 text-quiet">
-          We found no source for this. Treat it as a possibility, not a fact.
+        <p className="note">
+          We found no source that supports this. Treat it as a possibility, not a fact.
         </p>
       ) : null}
 
       {/* 3. For, then Against */}
       {showEvidenceSections ? (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-9">
           {supporting.length > 0 ? (
-            <section aria-labelledby={forHeadingId} className="flex flex-col gap-2">
-              <h3
-                id={forHeadingId}
-                className="text-[14px] font-semibold leading-5 text-supported"
-              >
+            <section aria-labelledby={forHeadingId} className="flex flex-col items-start gap-5">
+              <h3 id={forHeadingId} className="sign bg-supported">
+                <CheckIcon className="-mt-0.5 h-5 w-5" />
                 For ({supporting.length})
               </h3>
-              <div className="flex flex-col gap-2">
-                {supporting.map((item, idx) => (
-                  <EvidenceCard
-                    key={`${item.sourceId}-for-${idx}`}
-                    item={item}
-                    source={sourceById.get(item.sourceId)}
-                    stance="supports"
-                  />
-                ))}
-              </div>
+              {supporting.map((item, idx) => (
+                <EvidenceCard
+                  key={`${link.id}-${item.sourceId}-for-${idx}`}
+                  item={item}
+                  source={sourceById.get(item.sourceId)}
+                />
+              ))}
             </section>
           ) : null}
 
           {contradicting.length > 0 ||
           (isDone && link.status !== "checking" && link.status !== "unproven") ? (
-            <section
-              aria-labelledby={againstHeadingId}
-              className="flex flex-col gap-2"
-            >
-              <h3
-                id={againstHeadingId}
-                className="text-[14px] font-semibold leading-5 text-caution"
-              >
-                Against
-                {contradicting.length > 0 ? ` (${contradicting.length})` : ""}
+            <section aria-labelledby={againstHeadingId} className="flex flex-col items-start gap-5">
+              <h3 id={againstHeadingId} className="sign bg-caution">
+                <CrossIcon className="-mt-0.5 h-5 w-5" />
+                Against{contradicting.length > 0 ? ` (${contradicting.length})` : ""}
               </h3>
 
               {contradicting.length > 0 ? (
-                <div className="flex flex-col gap-2">
-                  {contradicting.map((item, idx) => (
-                    <EvidenceCard
-                      key={`${item.sourceId}-against-${idx}`}
-                      item={item}
-                      source={sourceById.get(item.sourceId)}
-                      stance="contradicts"
-                    />
-                  ))}
-                </div>
+                contradicting.map((item, idx) => (
+                  <EvidenceCard
+                    key={`${link.id}-${item.sourceId}-against-${idx}`}
+                    item={item}
+                    source={sourceById.get(item.sourceId)}
+                  />
+                ))
               ) : (
-                <p className="rounded-lg border border-line bg-page p-4 text-[14px] leading-5 text-quiet">
-                  We found no recent evidence against this.
-                </p>
+                <p className="text-quiet">We found no recent evidence against this.</p>
               )}
             </section>
           ) : null}
@@ -425,37 +373,46 @@ export function EvidencePanel({
 
       {/* 4. Why this score? (closed by default) */}
       {showScore && scoreRows.length > 0 ? (
-        <details className="rounded-lg border border-line bg-page px-4 py-2">
-          <summary className="flex min-h-[44px] cursor-pointer items-center text-[14px] font-semibold leading-5 text-ink min-[900px]:min-h-[32px]">
+        <details className="fold rounded-xl border border-line">
+          <summary className="flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl px-4 font-bold text-accent hover:bg-page">
+            <ChevronIcon className="fold-arrow h-4 w-4" />
             Why this score?
           </summary>
 
-          <ul className="mt-4 flex flex-col gap-2 border-t border-line pt-4 text-[14px] leading-5">
+          <ul className="flex flex-col gap-4 px-4 pb-4 pt-2 text-[16px] leading-6">
             {scoreRows.map((row) => (
-              <li
-                key={row.label}
-                className="flex items-start justify-between gap-4"
-              >
-                <span className="min-w-0 break-words text-quiet">
-                  {row.label}
+              <li key={row.label}>
+                <span className="flex items-start justify-between gap-4">
+                  <span className="min-w-0 break-words text-quiet">{row.label}</span>
+                  <span className="shrink-0 font-bold tabular-nums">
+                    {row.points} of {row.max}
+                  </span>
                 </span>
-                <span className="shrink-0 font-semibold text-ink">
-                  {row.points} of {row.max}
-                </span>
+                <Bar value={row.points} max={row.max} className="mt-1.5 text-accent" />
               </li>
             ))}
           </ul>
 
-          <div className="mt-4 flex items-center justify-between border-t border-line pt-2 text-[14px] font-semibold leading-5 text-ink">
+          <p className="flex items-center justify-between border-t border-line px-4 py-3 font-extrabold tabular-nums">
             <span>Total</span>
             <span>{scoreSum} / 100</span>
-          </div>
+          </p>
         </details>
       ) : null}
 
-      {footerSlot ? (
-        <div className="border-t border-line pt-4">{footerSlot}</div>
-      ) : null}
+      {footerSlot ? <div className="border-t border-line pt-6">{footerSlot}</div> : null}
     </aside>
+  );
+}
+
+/** A picture of a number that is also written beside it. */
+function Bar({ value, max, className = "" }: { value: number; max: number; className?: string }) {
+  return (
+    <span aria-hidden="true" className={`block h-2.5 overflow-hidden rounded-full bg-line ${className}`}>
+      <span
+        className="bar-grow block h-full rounded-full bg-current"
+        style={{ width: `${Math.min(100, Math.max(0, (value / max) * 100))}%` }}
+      />
+    </span>
   );
 }

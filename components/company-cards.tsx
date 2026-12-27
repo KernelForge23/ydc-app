@@ -34,69 +34,50 @@ export function CompanyCards({
   }
 
   return (
-    <section
-      aria-labelledby="companies-heading"
-      className="flex flex-col gap-4 rounded-lg border border-line bg-card p-6"
-    >
-      <h2
-        id="companies-heading"
-        className="text-[18px] font-semibold leading-7 text-ink"
-      >
+    <section aria-labelledby="companies-heading">
+      <h2 id="companies-heading" className="title">
         Listed companies facing similar costs
       </h2>
 
       {visible.length === 0 ? (
-        <div className="flex min-h-[120px] items-center rounded-lg border border-line bg-page p-4">
-          <p className="text-[16px] leading-6 text-quiet">
-            Looking for listed companies…
-          </p>
-        </div>
+        <p className="panel mt-6 flex min-h-[140px] items-center gap-4 p-6 text-quiet">
+          <span aria-hidden="true" className="pulse-ring h-3.5 w-3.5 rounded-full bg-signal" />
+          Looking for listed companies…
+        </p>
       ) : (
-        <div className="grid grid-cols-1 gap-4 min-[900px]:grid-cols-3">
+        <div className="mt-6 grid gap-4 lg:grid-cols-3">
           {visible.map((company) => {
             const companySources = company.sourceIds
               .map((id) => sourceById.get(id))
               .filter((src): src is Source => Boolean(src));
 
             return (
-              <article
-                key={company.id}
-                className="flex min-w-0 flex-col justify-between gap-4 rounded-lg border border-line bg-page p-4"
-              >
-                <div className="flex min-w-0 flex-col gap-2">
-                  <h3 className="break-words text-[16px] font-semibold leading-6 text-ink">
-                    {company.name}
-                  </h3>
-                  <p className="break-words text-[14px] leading-5 text-ink">
-                    {company.exposure}
-                  </p>
-                </div>
+              <article key={company.id} className="panel station-arrive flex min-w-0 flex-col gap-4 p-6">
+                <h3 className="break-words text-[20px] font-extrabold leading-7 tracking-tight">
+                  {company.name}
+                </h3>
+                <blockquote className="break-words leading-7">
+                  <mark className="quote-mark">“{company.exposure}”</mark>
+                </blockquote>
 
                 {companySources.length > 0 ? (
-                  <ul className="flex flex-col gap-2 border-t border-line pt-2 text-[14px] leading-5">
+                  <ul className="mt-auto flex flex-col gap-2 border-t border-line pt-4 text-[16px] leading-6">
                     {companySources.map((src) => {
                       const safeUrl = getSafeWebUrl(src.url);
                       return (
-                        <li key={src.id} className="flex min-w-0 flex-col gap-0.5">
-                          <span className="text-quiet">
-                            <span className="font-medium text-ink">
+                        <li key={src.id} className="min-w-0">
+                          <span className="block text-quiet">
+                            <span className="font-bold text-ink">
                               {src.publisher || "Unknown publisher"}
-                            </span>{" "}
-                            · {formatIsoDate(src.publishedAt)}
+                            </span>
+                            {`, ${formatIsoDate(src.publishedAt)}`}
                           </span>
                           {safeUrl ? (
-                            <a
-                              href={safeUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="break-words text-accent underline underline-offset-2 hover:opacity-85"
-                            >
+                            <a href={safeUrl} target="_blank" rel="noopener noreferrer" className="text-link">
                               {src.title || safeUrl}
                             </a>
                           ) : (
-                            <span className="break-words text-ink">
-                              {src.title || "Source link unavailable"}
-                            </span>
+                            <span className="break-words">{src.title || "Source link unavailable"}</span>
                           )}
                         </li>
                       );
@@ -109,7 +90,7 @@ export function CompanyCards({
         </div>
       )}
 
-      <p className="border-t border-line pt-4 text-[14px] leading-5 text-quiet">
+      <p className="mt-4 text-[16px] leading-6 text-quiet">
         For information only. Not investment advice.
       </p>
     </section>

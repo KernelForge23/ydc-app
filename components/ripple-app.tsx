@@ -6,33 +6,29 @@ import { AskLink, type AskEntry } from "@/components/ask-link";
 import { CompanyCards } from "@/components/company-cards";
 import { EventForm } from "@/components/event-form";
 import { EvidencePanel } from "@/components/evidence-panel";
+import { HowItWorks } from "@/components/how-it-works";
+import { AlertIcon, ArrowIcon } from "@/components/icons";
+import { LinkBoard } from "@/components/link-board";
 import { LinkList } from "@/components/link-list";
 import { NoticeList } from "@/components/notice-list";
 import { ReportList } from "@/components/report-list";
 import { RippleMap } from "@/components/ripple-map";
-import {
-  FAILURE_MESSAGES,
-  RunStatus,
-  classifyRunFailure,
-} from "@/components/run-status";
+import { RouteTeaser } from "@/components/route-teaser";
+import { RunProgress } from "@/components/run-progress";
+import { FAILURE_MESSAGES, RunStatus, classifyRunFailure } from "@/components/run-status";
+import { SectionNav } from "@/components/section-nav";
+import { SiteFooter } from "@/components/site-footer";
+import { SiteHeader } from "@/components/site-header";
 import { WhatIf } from "@/components/what-if";
 import { getAccessCode, setAccessCode } from "@/lib/client/access-code";
-import {
-  formatSavedRunDate,
-  triggerRunDownload,
-} from "@/lib/client/saved-run";
+import { formatSavedRunDate, triggerRunDownload } from "@/lib/client/saved-run";
 import {
   ACCESS_CODE_HEADER,
   useRippleRun,
   type UseRippleRunOptions,
 } from "@/lib/client/use-ripple-run";
 import { askAnswerSchema } from "@/lib/ripple/schema";
-import type {
-  AskRequest,
-  RippleLink,
-  RippleRequest,
-  RippleRun,
-} from "@/lib/ripple/types";
+import type { AskRequest, RippleLink, RippleRequest, RippleRun } from "@/lib/ripple/types";
 
 export type AskFetcher = (
   request: AskRequest,
@@ -49,6 +45,11 @@ export interface RippleAppProps {
   savedRun?: RippleRun | null;
   /** Optional custom handler when opening saved example (used by tests). */
   onOpenSaved?: () => void;
+}
+
+/** A new page starts at its top, at once and without a long scroll. */
+function goToTop() {
+  document.documentElement.scrollTo?.({ top: 0, behavior: "instant" });
 }
 
 async function readAskError(
@@ -90,16 +91,13 @@ async function readAskError(
   if (response.status === 400 || bodyError === "invalid_request") {
     return {
       needsAccessCode: false,
-      message:
-        bodyMessage ??
-        "Check your question and try again (up to 200 characters).",
+      message: bodyMessage ?? "Check your question and try again (up to 200 characters).",
     };
   }
 
   return {
     needsAccessCode: false,
-    message:
-      bodyMessage ?? "We couldn't get an answer. Please try again in a minute.",
+    message: bodyMessage ?? "We couldn't get an answer. Please try again in a minute.",
   };
 }
 
@@ -112,17 +110,16 @@ export function RippleApp({
   const { phase, run, error, refusalKind, isPractice, start, cancel, reset } =
     useRippleRun(runOptions);
   const [lastRequest, setLastRequest] = useState<RippleRequest | null>(null);
-  const [userSelectedLinkId, setUserSelectedLinkId] = useState<string | null>(
-    null,
-  );
+  const [userSelectedLinkId, setUserSelectedLinkId] = useState<string | null>(null);
   const [hasUserSelected, setHasUserSelected] = useState(false);
   const [isShowingSaved, setIsShowingSaved] = useState(false);
   const [accessCodeValue, setAccessCodeValue] = useState<string | null>(null);
   const [codeBoxKeptOpen, setCodeBoxKeptOpen] = useState(false);
   const [askEntries, setAskEntries] = useState<Record<string, AskEntry>>({});
   const [calculatorSession, setCalculatorSession] = useState(0);
-  const evidenceContainerRef = useRef<HTMLDivElement>(null);
+  const mapSectionRef = useRef<HTMLElement>(null);
   const mapWrapperRef = useRef<HTMLDivElement>(null);
+  const routeHeadingRef = useRef<HTMLHeadingElement>(null);
   const accessCodeInputRef = useRef<HTMLInputElement>(null);
   const askControllersRef = useRef<Map<string, AbortController>>(new Map());
   const askSessionRef = useRef(0);
@@ -159,15 +156,13 @@ export function RippleApp({
   const canOpenSaved = Boolean(savedRun || onOpenSaved);
   const activeRun = isShowingSaved && savedRun ? savedRun : run;
   const effectivePhase = isShowingSaved && savedRun ? "done" : phase;
-  const activeRequest =
-    isShowingSaved && savedRun ? savedRun.request : lastRequest;
+  const activeRequest = isShowingSaved && savedRun ? savedRun.request : lastRequest;
 
   const isTooLittleNews =
     !isShowingSaved &&
     (phase === "failed" || phase === "refused") &&
     classifyRunFailure(error) === "too_little_news";
-  const isAccessRefusal =
-    !isShowingSaved && phase === "refused" && refusalKind === "access_code";
+  const isAccessRefusal = !isShowingSaved && phase === "refused" && refusalKind === "access_code";
   const isInvalidRefusal =
     !isShowingSaved && phase === "refused" && refusalKind === "invalid_request";
   const isNotConfiguredRefusal =
@@ -190,6 +185,11 @@ export function RippleApp({
       isInvalidRefusal ||
       isNotConfiguredRefusal);
 
+  // The button that opened the route is gone, so the focus moves to the route's heading.
+  useEffect(() => {
+    if (!showForm) routeHeadingRef.current?.focus({ preventScroll: true });
+  }, [showForm]);
+
   function resolveCurrentCode(): string {
     return accessCodeValue !== null ? accessCodeValue : getAccessCode();
   }
@@ -199,11 +199,7 @@ export function RippleApp({
     setAccessCode(code);
   }
 
-  function handleAsk(
-    targetLinkId: string,
-    request: AskRequest,
-    question: string,
-  ) {
+  function handleAsk(targetLinkId: string, request: AskRequest, question: string) {
     // Never send duplicate concurrent requests for the same link.
     if (askControllersRef.current.has(targetLinkId)) return;
 
@@ -221,18 +217,13 @@ export function RippleApp({
       },
     }));
 
-    const isStale = () =>
-      mySession !== askSessionRef.current || controller.signal.aborted;
+    const isStale = () => mySession !== askSessionRef.current || controller.signal.aborted;
 
     void (async () => {
       try {
         let response: Response;
         if (askFetcherRef.current) {
-          response = await askFetcherRef.current(
-            request,
-            controller.signal,
-            code,
-          );
+          response = await askFetcherRef.current(request, controller.signal, code);
         } else {
           const headers: Record<string, string> = {
             "Content-Type": "application/json",
@@ -325,6 +316,7 @@ export function RippleApp({
     }
     const code = resolveCurrentCode();
     setAccessCode(code);
+    goToTop();
     start(request, { accessCode: code });
   }
 
@@ -339,7 +331,7 @@ export function RippleApp({
     start(lastRequest, { accessCode: resolveCurrentCode() });
   }
 
-  function handleOpenSaved() {
+  function handleOpenSaved(linkId?: string) {
     if (onOpenSaved) {
       onOpenSaved();
     }
@@ -350,9 +342,10 @@ export function RippleApp({
     setCalculatorSession((n) => n + 1);
     reset();
     setLastRequest(null);
-    setUserSelectedLinkId(null);
-    setHasUserSelected(false);
+    setUserSelectedLinkId(linkId ?? null);
+    setHasUserSelected(linkId !== undefined);
     setIsShowingSaved(true);
+    goToTop();
   }
 
   function handleNewEvent() {
@@ -364,6 +357,7 @@ export function RippleApp({
     setUserSelectedLinkId(null);
     setHasUserSelected(false);
     reset();
+    goToTop();
   }
 
   function handleSelectLink(linkId: string, scrollToPanel = false) {
@@ -373,14 +367,14 @@ export function RippleApp({
       const isPhone =
         typeof window !== "undefined" &&
         typeof window.matchMedia === "function" &&
-        window.matchMedia("(max-width: 899px)").matches;
+        window.matchMedia("(max-width: 1023px)").matches;
       const target = isPhone
         ? document.querySelector<HTMLElement>(`[data-link-list-btn="${linkId}"]`)
-        : evidenceContainerRef.current;
+        : mapSectionRef.current;
       if (typeof target?.scrollIntoView === "function") {
         target.scrollIntoView({
-          behavior: "smooth",
-          block: "nearest",
+          // Without a behavior, the page's own setting counts, also for reduced motion.
+          block: isPhone ? "center" : "start",
         });
       }
     }
@@ -413,16 +407,12 @@ export function RippleApp({
 
   const activeFromLabel = useMemo(() => {
     if (!activeRun || !activeLink) return "";
-    return (
-      activeRun.nodes.find((node) => node.id === activeLink.from)?.label ?? ""
-    );
+    return activeRun.nodes.find((node) => node.id === activeLink.from)?.label ?? "";
   }, [activeRun, activeLink]);
 
   const activeToLabel = useMemo(() => {
     if (!activeRun || !activeLink) return "";
-    return (
-      activeRun.nodes.find((node) => node.id === activeLink.to)?.label ?? ""
-    );
+    return activeRun.nodes.find((node) => node.id === activeLink.to)?.label ?? "";
   }, [activeRun, activeLink]);
 
   const showActionsSection =
@@ -439,10 +429,7 @@ export function RippleApp({
     run.links.every((link) => link.status !== "checking");
 
   const formKey =
-    isTooLittleNews ||
-    isAccessRefusal ||
-    isInvalidRefusal ||
-    isNotConfiguredRefusal
+    isTooLittleNews || isAccessRefusal || isInvalidRefusal || isNotConfiguredRefusal
       ? "kept-answers"
       : "fresh";
 
@@ -470,11 +457,8 @@ export function RippleApp({
   }
 
   const accessCodeField = showAccessCodeBox ? (
-    <div className="flex flex-col gap-2 rounded-lg border border-line bg-page p-4">
-      <label
-        htmlFor="ripple-access-code"
-        className="text-[14px] font-semibold leading-5 text-ink"
-      >
+    <div className="flex max-w-md flex-col gap-1.5 rounded-xl bg-sky p-5">
+      <label htmlFor="ripple-access-code" className="font-bold">
         Access code
       </label>
       <input
@@ -493,252 +477,272 @@ export function RippleApp({
             ? "ripple-access-code-error ripple-access-code-hint"
             : "ripple-access-code-hint"
         }
-        className="min-h-[44px] w-full rounded-lg border border-field bg-card px-4 py-2 text-[16px] leading-6 text-ink placeholder:text-quiet"
+        className="field"
       />
       {isAccessRefusal && error ? (
         <p
           id="ripple-access-code-error"
           role="alert"
-          className="text-[14px] font-medium leading-5 text-caution"
+          className="text-[16px] font-semibold leading-6 text-caution"
         >
           {error}
         </p>
       ) : null}
-      <p
-        id="ripple-access-code-hint"
-        className="text-[14px] leading-5 text-quiet"
-      >
+      <p id="ripple-access-code-hint" className="text-[16px] leading-6 text-quiet">
         Kept only until you close this tab.
       </p>
     </div>
   ) : null;
 
+  const formMessage = isTooLittleNews
+    ? FAILURE_MESSAGES.too_little_news
+    : isInvalidRefusal || isNotConfiguredRefusal
+      ? error
+      : null;
+
+  if (showForm) {
+    return (
+      <div className="flex min-h-screen flex-col">
+        <SiteHeader
+          isStart
+          isSaved={false}
+          onOpenSaved={canOpenSaved ? () => handleOpenSaved() : undefined}
+          onNewEvent={handleNewEvent}
+        />
+        <main>
+          <EventForm
+            key={formKey}
+            onSubmit={handleStart}
+            onOpenSaved={canOpenSaved ? () => handleOpenSaved() : undefined}
+            initialValue={lastRequest ?? undefined}
+            message={
+              formMessage ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-4 rounded-xl bg-caution/10 p-4 sm:p-5"
+                >
+                  <AlertIcon className="mt-0.5 h-6 w-6 text-caution" />
+                  <p className="font-semibold">{formMessage}</p>
+                </div>
+              ) : null
+            }
+            beforeSubmit={accessCodeField}
+          />
+          {savedRun ? (
+            <RouteTeaser run={savedRun} onOpen={handleOpenSaved} />
+          ) : (
+            <div className="h-16" />
+          )}
+          <HowItWorks />
+        </main>
+        <SiteFooter />
+      </div>
+    );
+  }
+
+  const isStopped = effectivePhase !== "running" && effectivePhase !== "done";
+  // After a failure there may be no map at all, and then the page must not promise one.
+  const hasMap = effectivePhase === "running" || Boolean(activeRun?.nodes.length);
+  const hasCompanies = effectivePhase === "running" || Boolean(activeRun?.companies.length);
+  const hasWhatIf = Boolean(activeRequest) && (hasMap || effectivePhase === "done");
+  const sections = [
+    ...(hasMap ? [{ id: "map", label: "Map" }] : []),
+    ...(showActionsSection ? [{ id: "actions", label: "What to do" }] : []),
+    ...(hasCompanies ? [{ id: "companies", label: "Companies" }] : []),
+    ...(hasWhatIf ? [{ id: "what-if", label: "What-if" }] : []),
+  ];
+
   return (
-    <div className="flex min-h-screen flex-col bg-page text-ink">
-      <header className="sticky top-0 z-30 border-b border-line bg-card">
-        <div className="mx-auto flex w-full max-w-[1264px] flex-wrap items-center justify-between gap-2 px-3 py-4">
-          <div className="flex flex-wrap items-center gap-2 sm:gap-4">
-            <span className="text-[18px] font-semibold tracking-tight text-ink">
-              Ripple
-            </span>
-            {savedLabel ? (
-              <span className="rounded-lg border border-accent bg-accent/5 px-2 py-1 text-[14px] font-semibold leading-5 text-accent">
-                {savedLabel}
-              </span>
-            ) : isPractice ? (
-              <span className="rounded-lg border border-caution bg-card px-2 py-1 text-[14px] font-medium leading-5 text-caution">
-                Practice data
-              </span>
+    <div className="flex min-h-screen flex-col">
+      <SiteHeader isStart={false} isSaved={isShowingSaved} onNewEvent={handleNewEvent} />
+
+      <main>
+        <div className="on-blue -mt-px bg-accent pb-24 pt-8 text-card sm:pt-12">
+          <div className="shell">
+            {savedLabel || isPractice ? (
+              <p className="mb-4 inline-block rounded-md bg-signal px-3 pb-1 pt-1.5 text-[16px] font-bold leading-5 text-ink">
+                {savedLabel ?? "Practice data"}
+              </p>
             ) : null}
-            {!showForm && activeRequest ? (
-              <span className="hidden text-[14px] leading-5 text-quiet min-[900px]:inline">
-                {activeRequest.event}, for {activeRequest.businessType} in{" "}
-                {activeRequest.city}
-              </span>
+            {activeRequest ? (
+              <h1
+                ref={routeHeadingRef}
+                tabIndex={-1}
+                className="max-w-[26ch] break-words text-[clamp(30px,4.4vw,50px)] font-extrabold leading-[1.06] tracking-[-0.025em] text-balance outline-none"
+              >
+                {activeRequest.event}
+                <span className="sr-only">, for </span>
+                <span className="mt-3 flex items-center gap-3 text-[20px] font-bold leading-7 tracking-normal text-card/90 sm:text-[23px]">
+                  <ArrowIcon className="h-6 w-6 text-signal" />
+                  <span className="min-w-0 pt-1">
+                    {activeRequest.businessType} in {activeRequest.city}
+                  </span>
+                </span>
+              </h1>
             ) : null}
           </div>
-
-          {!showForm ? (
-            <button
-              type="button"
-              onClick={handleNewEvent}
-              className="min-h-[44px] cursor-pointer rounded-lg border border-line bg-card px-4 py-2 text-[14px] font-medium text-ink hover:bg-page"
-            >
-              {isShowingSaved ? "Try your own event" : "New event"}
-            </button>
-          ) : null}
         </div>
-      </header>
 
-      <main className="mx-auto flex w-full max-w-[1264px] flex-1 flex-col gap-6 px-3 py-8">
-        {showForm ? (
-          <div className="flex flex-col gap-4">
-            {isTooLittleNews ? (
-              <div
-                role="alert"
-                className="mx-auto w-full max-w-2xl rounded-lg border border-caution bg-card p-4 text-[14px] font-medium leading-5 text-caution"
-              >
-                {FAILURE_MESSAGES.too_little_news}
-              </div>
-            ) : null}
-
-            {isInvalidRefusal && error ? (
-              <div
-                role="alert"
-                className="mx-auto w-full max-w-2xl rounded-lg border border-caution bg-card p-4 text-[14px] font-medium leading-5 text-caution"
-              >
-                {error}
-              </div>
-            ) : null}
-
-            {isNotConfiguredRefusal && error ? (
-              <div
-                role="alert"
-                className="mx-auto flex w-full max-w-2xl flex-col gap-2 rounded-lg border border-caution bg-card p-4 text-[14px] font-medium leading-5 text-caution"
-              >
-                <p>{error}</p>
-                {canOpenSaved ? (
-                  <div>
-                    <button
-                      type="button"
-                      onClick={handleOpenSaved}
-                      className="min-h-[44px] cursor-pointer rounded-lg border border-field bg-card px-4 py-2 text-[14px] font-medium text-ink hover:bg-page"
-                    >
-                      Open the saved example
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-
-            <EventForm
-              key={formKey}
-              onSubmit={handleStart}
-              onOpenSaved={canOpenSaved ? handleOpenSaved : undefined}
-              initialValue={lastRequest ?? undefined}
-              beforeSubmit={accessCodeField}
+        <div className="shell relative -mt-14">
+          <section
+            aria-label="Run summary and status"
+            className="flex flex-col gap-6 rounded-2xl bg-card p-5 shadow-[0_24px_60px_-28px_rgb(13_27_62/0.45)] sm:p-8"
+          >
+            <RunStatus
+              phase={effectivePhase}
+              run={activeRun}
+              error={isShowingSaved ? null : error}
+              onStop={isShowingSaved ? undefined : cancel}
+              onRetry={!isShowingSaved && lastRequest ? handleRetry : undefined}
+              onOpenSaved={!isShowingSaved && canOpenSaved ? () => handleOpenSaved() : undefined}
             />
-          </div>
-        ) : (
-          <div className="flex flex-col gap-6">
-            <section
-              aria-label="Run summary and status"
-              className="flex flex-col gap-4 rounded-lg border border-line bg-card p-4 sm:p-6"
-            >
-              {activeRequest ? (
-                <h1 className="break-words text-[18px] font-semibold leading-7 text-ink min-[900px]:sr-only">
-                  {activeRequest.event}, for {activeRequest.businessType} in{" "}
-                  {activeRequest.city}
-                </h1>
-              ) : null}
 
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="min-w-0 flex-1">
-                  <RunStatus
-                    phase={effectivePhase}
-                    run={activeRun}
-                    error={isShowingSaved ? null : error}
-                    onStop={isShowingSaved ? undefined : cancel}
-                    onRetry={
-                      !isShowingSaved && lastRequest ? handleRetry : undefined
-                    }
-                    onOpenSaved={
-                      !isShowingSaved && canOpenSaved
-                        ? handleOpenSaved
-                        : undefined
-                    }
+            {!isShowingSaved && (phase === "running" || phase === "done") ? (
+              <RunProgress phase={phase} run={run} />
+            ) : null}
+
+            {activeRun?.summary ? (
+              <ReportList
+                summary={activeRun.summary}
+                summarySourceIds={activeRun.summarySourceIds}
+                sources={activeRun.sources}
+              />
+            ) : null}
+
+            {activeRun && activeRun.notices.length > 0 ? (
+              <NoticeList notices={activeRun.notices} />
+            ) : null}
+
+            {canDownloadRun && run ? (
+              <button
+                type="button"
+                onClick={() => triggerRunDownload(run)}
+                className="btn btn-line self-start"
+              >
+                Download this run
+              </button>
+            ) : null}
+          </section>
+        </div>
+
+        <div className="mt-8">
+          {sections.length > 0 ? <SectionNav sections={sections} /> : null}
+
+          <div className="shell flex flex-col gap-16 pb-20 pt-10 lg:gap-24 lg:pb-28 lg:pt-14">
+            {hasMap ? (
+              <section
+                id="map"
+                ref={mapSectionRef}
+                aria-labelledby="map-heading"
+                className="scroll-mt-36"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && activeLinkId) handleCloseLink(true);
+                }}
+              >
+                <h2 id="map-heading" className="title">
+                  The route to your costs
+                </h2>
+                <p className="mt-2 max-w-[62ch] text-quiet">
+                  Select any link to open its evidence.
+                  {effectivePhase === "done" ? (
+                    <span className="hidden lg:inline">
+                      {" "}
+                      The train runs only along links that have some.
+                    </span>
+                  ) : null}
+                </p>
+
+                {/* Narrow screens: one vertical line, with the evidence in place. */}
+                <div className="mt-6 lg:hidden">
+                  <LinkList
+                    nodes={activeRun?.nodes ?? []}
+                    links={activeRun?.links ?? []}
+                    sources={activeRun?.sources ?? []}
+                    runStartedAt={activeRun?.startedAt}
+                    isDone={effectivePhase === "done"}
+                    isStopped={isStopped}
+                    selectedLinkId={activeLinkId}
+                    onSelectLink={(id) => handleSelectLink(id, false)}
+                    onCloseLink={() => handleCloseLink(false)}
+                    renderFooterSlot={renderAskSlot}
                   />
                 </div>
 
-                {canDownloadRun && run ? (
-                  <button
-                    type="button"
-                    onClick={() => triggerRunDownload(run)}
-                    className="min-h-[44px] cursor-pointer rounded-lg border border-field bg-card px-4 py-2 text-[14px] font-medium text-ink hover:bg-page"
-                  >
-                    Download this run
-                  </button>
-                ) : null}
-              </div>
+                {/* Wide screens: the map, then the board and the evidence side by side. */}
+                <div className="mt-6 hidden lg:block">
+                  <div ref={mapWrapperRef} className="panel p-6">
+                    <RippleMap
+                      key={activeRun?.id}
+                      nodes={activeRun?.nodes ?? []}
+                      links={activeRun?.links ?? []}
+                      selectedLinkId={activeLinkId}
+                      onSelectLink={(id) => handleSelectLink(id, false)}
+                      isComplete={effectivePhase === "done"}
+                      isStopped={isStopped}
+                      drawInOrder={isShowingSaved}
+                    />
+                  </div>
 
-              {activeRun?.summary ? (
-                <ReportList
-                  summary={activeRun.summary}
-                  summarySourceIds={activeRun.summarySourceIds}
-                  sources={activeRun.sources}
-                />
-              ) : null}
-
-              {activeRun && activeRun.notices.length > 0 ? (
-                <NoticeList notices={activeRun.notices} />
-              ) : null}
-            </section>
-
-            {/* Below 900 px: phone link list with inline evidence accordions */}
-            <div className="min-[900px]:hidden">
-              <LinkList
-                nodes={activeRun?.nodes ?? []}
-                links={activeRun?.links ?? []}
-                sources={activeRun?.sources ?? []}
-                runStartedAt={activeRun?.startedAt}
-                isDone={effectivePhase === "done"}
-                selectedLinkId={activeLinkId}
-                onSelectLink={(id) => handleSelectLink(id, false)}
-                onCloseLink={() => handleCloseLink(false)}
-                renderFooterSlot={renderAskSlot}
-              />
-            </div>
-
-            {/* 900–1263 px: map full width with panel below; 1264 px+: side by side */}
-            <div
-              onKeyDown={(e) => {
-                if (e.key === "Escape" && activeLinkId) {
-                  handleCloseLink(true);
-                }
-              }}
-              className="hidden gap-4 min-[900px]:grid min-[900px]:grid-cols-1 min-[1264px]:grid-cols-[minmax(0,1fr)_336px] min-[1264px]:items-start"
-            >
-              <div
-                ref={mapWrapperRef}
-                className="min-w-0 min-[1264px]:sticky min-[1264px]:top-24"
-              >
-                <RippleMap
-                  nodes={activeRun?.nodes ?? []}
-                  links={activeRun?.links ?? []}
-                  selectedLinkId={activeLinkId}
-                  onSelectLink={(id) => handleSelectLink(id, false)}
-                />
-              </div>
-
-              <div ref={evidenceContainerRef} className="min-w-0">
-                <EvidencePanel
-                  link={activeLink}
-                  fromLabel={activeFromLabel}
-                  toLabel={activeToLabel}
-                  sources={activeRun?.sources ?? []}
-                  runStartedAt={activeRun?.startedAt}
-                  isDone={effectivePhase === "done"}
-                  footerSlot={activeLink ? renderAskSlot(activeLink) : undefined}
-                />
-              </div>
-            </div>
+                  {activeRun && activeRun.links.length > 0 ? (
+                    <div className="mt-6 grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] items-start gap-6">
+                      <div className="sticky top-36">
+                        <LinkBoard
+                          nodes={activeRun?.nodes ?? []}
+                          links={activeRun?.links ?? []}
+                          selectedLinkId={activeLinkId}
+                          onSelectLink={(id) => handleSelectLink(id, false)}
+                          isStopped={isStopped}
+                        />
+                      </div>
+                      <EvidencePanel
+                        link={activeLink}
+                        fromLabel={activeFromLabel}
+                        toLabel={activeToLabel}
+                        sources={activeRun?.sources ?? []}
+                        runStartedAt={activeRun?.startedAt}
+                        isDone={effectivePhase === "done"}
+                        isStopped={isStopped}
+                        footerSlot={activeLink ? renderAskSlot(activeLink) : undefined}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              </section>
+            ) : null}
 
             {showActionsSection ? (
-              <ActionList
-                actions={activeRun?.actions ?? []}
-                links={activeRun?.links ?? []}
-                nodes={activeRun?.nodes ?? []}
-                isDone={effectivePhase === "done"}
-                isCancelled={effectivePhase === "cancelled"}
-                onSelectLink={(id) => handleSelectLink(id, true)}
-              />
+              <div id="actions" className="scroll-mt-36">
+                <ActionList
+                  actions={activeRun?.actions ?? []}
+                  links={activeRun?.links ?? []}
+                  nodes={activeRun?.nodes ?? []}
+                  isDone={effectivePhase === "done"}
+                  isCancelled={effectivePhase === "cancelled"}
+                  onSelectLink={(id) => handleSelectLink(id, true)}
+                />
+              </div>
             ) : null}
 
-            <CompanyCards
-              companies={activeRun?.companies ?? []}
-              sources={activeRun?.sources ?? []}
-              isRunning={effectivePhase === "running"}
-            />
+            {hasCompanies ? (
+              <div id="companies" className="scroll-mt-36">
+                <CompanyCards
+                  companies={activeRun?.companies ?? []}
+                  sources={activeRun?.sources ?? []}
+                  isRunning={effectivePhase === "running"}
+                />
+              </div>
+            ) : null}
 
-            {activeRequest ? (
-              <WhatIf
-                key={calculatorSession}
-                initialPurchases={activeRequest.purchases}
-              />
+            {activeRequest && hasWhatIf ? (
+              <div id="what-if" className="scroll-mt-36">
+                <WhatIf key={calculatorSession} initialPurchases={activeRequest.purchases} />
+              </div>
             ) : null}
           </div>
-        )}
+        </div>
       </main>
 
-      {showForm || !showActionsSection ? (
-        <footer className="border-t border-line bg-card">
-          <div className="mx-auto w-full max-w-[1264px] px-3 py-4">
-            <p className="text-[14px] leading-5 text-quiet">
-              Based on public sources. Not financial advice.
-            </p>
-          </div>
-        </footer>
-      ) : null}
+      <SiteFooter />
     </div>
   );
 }

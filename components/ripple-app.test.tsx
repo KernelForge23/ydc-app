@@ -72,7 +72,7 @@ describe("RippleApp B6 integration", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Use the bakery example" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the route" }));
 
     await waitFor(() => {
       expect(screen.getByText("This run didn't finish.")).toBeTruthy();
@@ -106,7 +106,7 @@ describe("RippleApp B6 integration", () => {
     fireEvent.click(screen.getByRole("button", { name: "New event" }));
     expect(
       screen.getByRole("heading", {
-        name: "See how the news may affect your business",
+        name: "Find the route from the news to your business",
       }),
     ).toBeTruthy();
     expect(
@@ -133,7 +133,7 @@ describe("RippleApp B6 integration", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Use the bakery example" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the route" }));
 
     await waitFor(() => {
       expect(
@@ -188,7 +188,7 @@ describe("RippleApp B6 integration", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Use the bakery example" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the route" }));
 
     await waitFor(() => {
       expect(
@@ -202,7 +202,7 @@ describe("RippleApp B6 integration", () => {
     // Wrong code
     const codeInput = screen.getByLabelText("Access code") as HTMLInputElement;
     fireEvent.change(codeInput, { target: { value: "wrong-code" } });
-    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the route" }));
 
     await waitFor(() => {
       expect(screen.getByText("That code didn't work.")).toBeTruthy();
@@ -215,7 +215,7 @@ describe("RippleApp B6 integration", () => {
     fireEvent.change(screen.getByLabelText("Access code"), {
       target: { value: "right-code" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the route" }));
 
     await waitFor(() => {
       expect(screen.getByRole("status").textContent).toBe(
@@ -243,7 +243,7 @@ describe("RippleApp B6 integration", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Use the bakery example" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the route" }));
 
     await waitFor(() => {
       expect(
@@ -309,7 +309,7 @@ describe("RippleApp B6 integration", () => {
     fireEvent.change(screen.getByLabelText("City"), {
       target: { value: "Mumbai" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the route" }));
 
     await waitFor(() => {
       expect(screen.getByText("Live summary text.")).toBeTruthy();
@@ -367,15 +367,20 @@ describe("RippleApp B10 company cards and ask flow", () => {
         name: "Listed companies facing similar costs",
       }),
     ).toBeTruthy();
-    expect(screen.getByText("Patanjali Foods Limited")).toBeTruthy();
-    expect(screen.getByText("Bikaji Foods International Limited")).toBeTruthy();
-    expect(screen.getByText("ITC Limited")).toBeTruthy();
+    for (const { name } of saved.companies) expect(screen.getByText(name)).toBeTruthy();
     expect(
       screen.getByText("For information only. Not investment advice."),
     ).toBeTruthy();
 
-    // First scored link (l-event-e1: Limited, 55 / 100) is auto-selected.
-    const scoreBefore = screen.getAllByText("55 / 100").length;
+    // Link A, the first one, is selected on its own. Link B is another one with a score.
+    const [linkA, ...others] = saved.links;
+    const linkB = others.find((link) => link.score !== null && link.score !== linkA.score)!;
+    const nameOf = (link: typeof linkA) => {
+      const label = (id: string) => saved.nodes.find((node) => node.id === id)!.label;
+      return new RegExp(`${label(link.from)} .* ${label(link.to)}`, "i");
+    };
+    const scoreOfA = `${linkA.score} / 100`;
+    const scoreBefore = screen.getAllByText(scoreOfA).length;
     expect(scoreBefore).toBeGreaterThanOrEqual(1);
 
     // Ask on link A via example chip, double-click should still send once.
@@ -387,9 +392,9 @@ describe("RippleApp B10 company cards and ask flow", () => {
     fireEvent.click(targetChip);
     expect(askFetcher).toHaveBeenCalledTimes(1);
 
-    // Switch to link B (l-m1-i2: Supported, 70 / 100) BEFORE link A's reply arrives.
+    // Switch to link B BEFORE link A's reply arrives.
     const linkBButtons = screen.getAllByRole("button", {
-      name: /Import transport costs .* Your packaging costs/i,
+      name: nameOf(linkB),
     });
     fireEvent.click(linkBButtons[linkBButtons.length - 1]);
 
@@ -417,7 +422,7 @@ describe("RippleApp B10 company cards and ask flow", () => {
 
     // Switch back to link A — answer must be attached to link A, and its score must be unchanged.
     const linkAButtons = screen.getAllByRole("button", {
-      name: /Shipping disruption in the Strait of Hormuz .* Higher shipping freight rates/i,
+      name: nameOf(linkA),
     });
     fireEvent.click(linkAButtons[linkAButtons.length - 1]);
 
@@ -426,7 +431,7 @@ describe("RippleApp B10 company cards and ask flow", () => {
         screen.getAllByText("Answer strictly for link A.").length,
       ).toBeGreaterThanOrEqual(1);
     });
-    expect(screen.getAllByText("55 / 100").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(scoreOfA).length).toBeGreaterThanOrEqual(1);
   });
 
   it("handles 401 access code prompt and 502 error cleanly in AskLink", async () => {
@@ -513,7 +518,7 @@ describe("RippleApp B10 company cards and ask flow", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Use the bakery example" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the route" }));
 
     await waitFor(() => {
       expect(screen.getByText("Looking for listed companies…")).toBeTruthy();
@@ -541,7 +546,7 @@ describe("RippleApp B10 company cards and ask flow", () => {
           startedAt: saved.startedAt,
           request: saved.request,
         },
-        { type: "source", source: saved.sources[12] },
+        { type: "source", source: saved.sources.find(({ id }) => id === saved.companies[0].sourceIds[0])! },
         { type: "company", company: saved.companies[0] },
         { type: "done" },
       ]),
@@ -551,10 +556,10 @@ describe("RippleApp B10 company cards and ask flow", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Use the bakery example" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Show the ripple" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the route" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Patanjali Foods Limited")).toBeTruthy();
+      expect(screen.getByText(saved.companies[0].name)).toBeTruthy();
     });
   });
 });

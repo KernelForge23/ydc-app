@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useMemo, useRef, useState } from "react";
+import { CrossIcon } from "@/components/icons";
 import {
   MAX_CHANGE_PERCENT,
   MAX_WHAT_IF_ROWS,
@@ -86,7 +87,7 @@ export function WhatIf({ initialPurchases }: WhatIfProps) {
 
   const chosenRow =
     selectedRowId !== null
-      ? parsedRows.find((row) => row.id === selectedRowId) ?? null
+      ? (parsedRows.find((row) => row.id === selectedRowId) ?? null)
       : null;
   const chosenLabel = chosenRow?.label.trim() || "this cost";
   const chosenHasValidAmount = Boolean(
@@ -136,264 +137,306 @@ export function WhatIf({ initialPurchases }: WhatIfProps) {
     result.oldTotalPaise,
   );
 
+  const showsBars =
+    selectedRowId !== null &&
+    result.diffPaise !== 0 &&
+    result.oldTotalPaise > 0;
+  const longest = Math.max(result.oldTotalPaise, result.newTotalPaise);
+
   return (
-    <section
-      aria-labelledby={headingId}
-      className="flex flex-col gap-4 rounded-lg border border-line bg-card p-6"
-    >
-      <div className="flex flex-col gap-1">
-        <h2
-          id={headingId}
-          className="text-[18px] font-semibold leading-7 text-ink"
-        >
-          What-if calculator
-        </h2>
-        <p className="text-[14px] leading-5 text-quiet">
-          Type your own cost for {itemDisplay} to test what a percentage change
-          would add up to in rupees. Nothing is sent or saved.
-        </p>
-      </div>
+    <section aria-labelledby={headingId}>
+      <h2 id={headingId} className="title">
+        What-if calculator
+      </h2>
+      <p className="mt-2 max-w-[62ch] text-quiet">
+        Type your own cost for {itemDisplay} to test what a percentage change
+        would add up to in rupees. Nothing is sent or saved.
+      </p>
 
-      <div className="flex flex-col gap-1 sm:max-w-xs">
-        <label
-          htmlFor={itemNameId}
-          className="text-[14px] font-medium leading-5 text-ink"
-        >
-          Item name (optional)
-        </label>
-        <input
-          id={itemNameId}
-          type="text"
-          value={itemName}
-          onChange={(e) => setItemName(e.target.value.slice(0, 40))}
-          placeholder="one item"
-          className="min-h-[44px] w-full rounded-lg border border-field bg-card px-4 py-2 text-[16px] leading-6 text-ink placeholder:text-quiet"
-        />
-      </div>
+      <div className="panel mt-6 grid gap-8 p-5 sm:p-8 lg:grid-cols-[1.35fr_1fr] lg:gap-12">
+        <div className="flex min-w-0 flex-col gap-6">
+          <div className="flex flex-col gap-1.5 sm:max-w-xs">
+            <label htmlFor={itemNameId} className="font-bold">
+              Item name (optional)
+            </label>
+            <input
+              id={itemNameId}
+              type="text"
+              value={itemName}
+              onChange={(e) => setItemName(e.target.value.slice(0, 40))}
+              placeholder="one item"
+              className="field"
+            />
+          </div>
 
-      <fieldset className="flex min-w-0 flex-col gap-2">
-        <legend className="mb-2 text-[14px] font-semibold leading-5 text-ink">
-          Costs for {itemDisplay} (pick one to change)
-        </legend>
+          <fieldset className="flex min-w-0 flex-col gap-2">
+            <legend className="mb-2 font-bold">
+              Costs for {itemDisplay} (pick one to change)
+            </legend>
 
-        <div className="flex flex-col gap-2">
-          {parsedRows.map((row, idx) => {
-            const errorMsg = row.parsed.ok ? null : row.parsed.error;
-            const errorId = `${reactId}-${row.id}-error`;
-            const labelInputId = `${reactId}-${row.id}-label`;
-            const amountInputId = `${reactId}-${row.id}-amount`;
-            const radioId = `${reactId}-${row.id}-radio`;
-            const isSelected = selectedRowId === row.id;
+            <div className="flex flex-col gap-2">
+              {parsedRows.map((row, idx) => {
+                const errorMsg = row.parsed.ok ? null : row.parsed.error;
+                const errorId = `${reactId}-${row.id}-error`;
+                const labelInputId = `${reactId}-${row.id}-label`;
+                const amountInputId = `${reactId}-${row.id}-amount`;
+                const radioId = `${reactId}-${row.id}-radio`;
+                const isSelected = selectedRowId === row.id;
 
-            return (
-              <div
-                key={row.id}
-                className={[
-                  "flex flex-col gap-2 rounded-lg border p-4",
-                  isSelected
-                    ? "border-accent bg-page"
-                    : "border-line bg-page",
-                ].join(" ")}
-              >
-                <div className="grid grid-cols-1 gap-2 min-[900px]:grid-cols-[auto_minmax(0,1fr)_168px_auto] min-[900px]:items-center">
-                  <label
-                    htmlFor={radioId}
-                    className="flex min-h-[44px] cursor-pointer items-center gap-2 text-[14px] font-medium leading-5 text-ink min-[900px]:pr-2"
+                return (
+                  <div
+                    key={row.id}
+                    className={[
+                      "flex flex-col gap-2 rounded-xl border-2 px-3 py-2 transition-colors",
+                      isSelected
+                        ? "border-accent bg-sky"
+                        : "border-transparent bg-page",
+                    ].join(" ")}
                   >
-                    <input
-                      id={radioId}
-                      type="radio"
-                      name={radioGroupName}
-                      checked={isSelected}
-                      onChange={() => setSelectedRowId(row.id)}
-                      className="h-4 w-4 accent-accent"
-                    />
-                    <span className="min-[900px]:sr-only">
-                      Change {row.label.trim() || `cost ${idx + 1}`}
-                    </span>
-                  </label>
-
-                  <div className="min-w-0">
-                    <label htmlFor={labelInputId} className="sr-only">
-                      Cost name {idx + 1}
-                    </label>
-                    <input
-                      id={labelInputId}
-                      type="text"
-                      value={row.label}
-                      onChange={(e) =>
-                        handleUpdateLabel(row.id, e.target.value)
-                      }
-                      placeholder={`Cost ${idx + 1} (for example, oil and fat)`}
-                      className="min-h-[44px] w-full rounded-lg border border-field bg-card px-4 py-2 text-[16px] leading-6 text-ink placeholder:text-quiet"
-                    />
-                  </div>
-
-                  <div className="min-w-0">
-                    <label htmlFor={amountInputId} className="sr-only">
-                      Amount in rupees for{" "}
-                      {row.label.trim() || `cost ${idx + 1}`}
-                    </label>
-                    <div className="relative flex items-center">
-                      <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute left-4 text-[16px] text-quiet"
+                    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[auto_minmax(0,1fr)_132px_auto]">
+                      <label
+                        htmlFor={radioId}
+                        className="grid h-11 w-9 cursor-pointer place-items-center"
                       >
-                        ₹
-                      </span>
-                      <input
-                        id={amountInputId}
-                        type="text"
-                        inputMode="decimal"
-                        value={row.amountText}
-                        onChange={(e) =>
-                          handleUpdateAmount(row.id, e.target.value)
-                        }
-                        placeholder="0"
-                        aria-invalid={Boolean(errorMsg)}
-                        aria-describedby={errorMsg ? errorId : undefined}
-                        className="min-h-[44px] w-full rounded-lg border border-field bg-card py-2 pl-8 pr-4 text-[16px] leading-6 text-ink placeholder:text-quiet"
-                      />
+                        <input
+                          id={radioId}
+                          type="radio"
+                          name={radioGroupName}
+                          checked={isSelected}
+                          onChange={() => setSelectedRowId(row.id)}
+                          className="h-5 w-5 cursor-pointer accent-accent"
+                        />
+                        <span className="sr-only">
+                          Change {row.label.trim() || `cost ${idx + 1}`}
+                        </span>
+                      </label>
+
+                      <div className="min-w-0">
+                        <label htmlFor={labelInputId} className="sr-only">
+                          Cost name {idx + 1}
+                        </label>
+                        <input
+                          id={labelInputId}
+                          type="text"
+                          value={row.label}
+                          onChange={(e) =>
+                            handleUpdateLabel(row.id, e.target.value)
+                          }
+                          placeholder={`Cost ${idx + 1} (for example, oil and fat)`}
+                          className="field"
+                        />
+                      </div>
+
+                      <div className="order-last col-span-2 col-start-2 min-w-0 sm:order-none sm:col-span-1 sm:col-start-auto">
+                        <label htmlFor={amountInputId} className="sr-only">
+                          Amount in rupees for{" "}
+                          {row.label.trim() || `cost ${idx + 1}`}
+                        </label>
+                        <div className="relative flex items-center">
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute left-3.5 text-quiet"
+                          >
+                            ₹
+                          </span>
+                          <input
+                            id={amountInputId}
+                            type="text"
+                            inputMode="decimal"
+                            value={row.amountText}
+                            onChange={(e) =>
+                              handleUpdateAmount(row.id, e.target.value)
+                            }
+                            placeholder="0"
+                            aria-invalid={Boolean(errorMsg)}
+                            aria-describedby={errorMsg ? errorId : undefined}
+                            className="field pl-8 tabular-nums"
+                          />
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveRow(row.id)}
+                        aria-label={`Remove ${row.label.trim() || `cost ${idx + 1}`}`}
+                        className="grid h-11 w-11 cursor-pointer place-items-center rounded-full text-quiet transition-colors hover:bg-card hover:text-ink"
+                      >
+                        <CrossIcon className="h-5 w-5" />
+                      </button>
                     </div>
+
+                    {errorMsg ? (
+                      <p
+                        id={errorId}
+                        role="alert"
+                        className="pb-1 pl-11 text-[16px] font-semibold leading-6 text-caution"
+                      >
+                        {errorMsg}
+                      </p>
+                    ) : null}
                   </div>
+                );
+              })}
+            </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveRow(row.id)}
-                    aria-label={`Remove ${row.label.trim() || `cost ${idx + 1}`}`}
-                    className="min-h-[44px] cursor-pointer justify-self-start rounded-lg border border-line bg-card px-4 py-2 text-[14px] font-medium text-quiet hover:text-ink min-[900px]:justify-self-end"
-                  >
-                    Remove
-                  </button>
-                </div>
+            <div className="flex flex-wrap items-center gap-4 pt-2">
+              <button
+                type="button"
+                disabled={rows.length >= MAX_WHAT_IF_ROWS}
+                onClick={handleAddRow}
+                className="btn btn-line"
+              >
+                Add row
+              </button>
+              {rows.length >= MAX_WHAT_IF_ROWS ? (
+                <p className="text-[16px] leading-6 text-quiet">
+                  Maximum of {MAX_WHAT_IF_ROWS} rows reached.
+                </p>
+              ) : null}
+            </div>
+          </fieldset>
+        </div>
 
-                {errorMsg ? (
-                  <p
-                    id={errorId}
-                    role="alert"
-                    className="text-[14px] font-medium leading-5 text-caution"
-                  >
-                    {errorMsg}
+        <div className="flex min-w-0 flex-col gap-7">
+          <div>
+            <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2">
+              <label htmlFor={sliderId} className="font-bold">
+                {selectedRowId
+                  ? `Try a change for ${chosenLabel}: ${formatSliderBadge(percentChange)}`
+                  : `Try a change: ${formatSliderBadge(percentChange)}`}
+              </label>
+              {percentChange !== 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setPercentChange(0)}
+                  className="min-h-[44px] cursor-pointer rounded-lg px-2 text-[16px] font-bold text-accent hover:underline"
+                >
+                  Reset to 0%
+                </button>
+              ) : null}
+            </div>
+
+            <input
+              id={sliderId}
+              type="range"
+              min={MIN_CHANGE_PERCENT}
+              max={MAX_CHANGE_PERCENT}
+              step={1}
+              value={percentChange}
+              onChange={(e) => setPercentChange(Number(e.target.value))}
+              className="h-11 w-full cursor-pointer accent-accent"
+            />
+
+            <div className="relative h-6 text-[16px] leading-6 text-quiet">
+              <span className="absolute left-0">−50%</span>
+              <span className="absolute left-[33.333%] -translate-x-1/2">
+                0%
+              </span>
+              <span className="absolute right-0">+100%</span>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 rounded-xl bg-page p-5">
+            {hasValidationError ? (
+              <p className="text-[16px] font-semibold leading-6 text-caution">
+                Fix the highlighted amount to include it in the total.
+              </p>
+            ) : null}
+
+            {equationText ? (
+              <>
+                <p className="break-words font-bold tabular-nums">
+                  {equationText}
+                </p>
+
+                {selectedRowId === null ? (
+                  <p className="text-[16px] leading-6 text-quiet">
+                    Choose a cost above and move the slider to try a change.
                   </p>
+                ) : !chosenHasValidAmount ? (
+                  <p className="text-[16px] leading-6 text-quiet">
+                    Enter an amount for {chosenLabel} to try a change.
+                  </p>
+                ) : result.appliedPercent === 0 ? (
+                  <p className="text-[16px] leading-6 text-quiet">
+                    No change to {chosenLabel} yet. Move the slider to test a
+                    rise or drop.
+                  </p>
+                ) : result.diffPaise === 0 ? (
+                  <p className="break-words text-[20px] font-extrabold leading-7">
+                    With {chosenLabel}{" "}
+                    {result.appliedPercent > 0
+                      ? `up ${result.appliedPercent}%`
+                      : `down ${Math.abs(result.appliedPercent)}%`}
+                    : {formatRupees(result.newTotalPaise)} (no change).
+                  </p>
+                ) : (
+                  <p className="break-words text-[20px] font-extrabold leading-7">
+                    With {chosenLabel}{" "}
+                    {result.appliedPercent > 0
+                      ? `up ${result.appliedPercent}%`
+                      : `down ${Math.abs(result.appliedPercent)}%`}
+                    : {formatRupees(result.newTotalPaise)}, which is{" "}
+                    {formatRupees(Math.abs(result.diffPaise))}{" "}
+                    {result.diffPaise > 0 ? "more" : "less"}
+                    {percentShareText ? ` (${percentShareText})` : ""}.
+                  </p>
+                )}
+
+                {showsBars ? (
+                  <div
+                    aria-hidden="true"
+                    className="mt-1 flex flex-col gap-2 text-[15px] leading-5 text-quiet"
+                  >
+                    <CostBar
+                      label="Now"
+                      share={result.oldTotalPaise / longest}
+                      className="bg-field"
+                    />
+                    <CostBar
+                      label="After"
+                      share={result.newTotalPaise / longest}
+                      className={
+                        result.diffPaise > 0 ? "bg-caution" : "bg-supported"
+                      }
+                    />
+                  </div>
                 ) : null}
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-4 pt-2">
-          <button
-            type="button"
-            disabled={rows.length >= MAX_WHAT_IF_ROWS}
-            onClick={handleAddRow}
-            className="min-h-[44px] cursor-pointer rounded-lg border border-field bg-card px-4 py-2 text-[14px] font-medium text-ink hover:bg-page disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            Add row
-          </button>
-          {rows.length >= MAX_WHAT_IF_ROWS ? (
-            <p className="text-[14px] leading-5 text-quiet">
-              Maximum of {MAX_WHAT_IF_ROWS} rows reached.
-            </p>
-          ) : null}
-        </div>
-      </fieldset>
-
-      <div className="flex flex-col gap-2 rounded-lg border border-line bg-page p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <label
-            htmlFor={sliderId}
-            className="text-[14px] font-semibold leading-5 text-ink"
-          >
-            {selectedRowId
-              ? `Try a change for ${chosenLabel}: ${formatSliderBadge(percentChange)}`
-              : `Try a change: ${formatSliderBadge(percentChange)}`}
-          </label>
-          {percentChange !== 0 ? (
-            <button
-              type="button"
-              onClick={() => setPercentChange(0)}
-              className="min-h-[44px] cursor-pointer rounded-lg border border-line bg-card px-4 py-1 text-[14px] font-medium text-accent hover:bg-page min-[900px]:min-h-[32px]"
-            >
-              Reset to 0%
-            </button>
-          ) : null}
-        </div>
-
-        <input
-          id={sliderId}
-          type="range"
-          min={MIN_CHANGE_PERCENT}
-          max={MAX_CHANGE_PERCENT}
-          step={1}
-          value={percentChange}
-          onChange={(e) => setPercentChange(Number(e.target.value))}
-          className="h-11 w-full cursor-pointer accent-accent"
-        />
-
-        <div className="relative h-5 text-[14px] leading-5 text-quiet">
-          <span className="absolute left-0">−50%</span>
-          <span className="absolute left-[33.333%] -translate-x-1/2">0%</span>
-          <span className="absolute right-0">+100%</span>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-2 rounded-lg border border-line bg-page p-4">
-        {hasValidationError ? (
-          <p className="text-[14px] font-medium leading-5 text-caution">
-            Fix the highlighted amount to include it in the total.
-          </p>
-        ) : null}
-
-        {equationText ? (
-          <>
-            <p className="break-words text-[16px] font-semibold leading-6 text-ink">
-              {equationText}
-            </p>
-
-            {selectedRowId === null ? (
-              <p className="text-[14px] leading-5 text-quiet">
-                Choose a cost above and move the slider to try a change.
-              </p>
-            ) : !chosenHasValidAmount ? (
-              <p className="text-[14px] leading-5 text-quiet">
-                Enter an amount for {chosenLabel} to try a change.
-              </p>
-            ) : result.appliedPercent === 0 ? (
-              <p className="text-[14px] leading-5 text-quiet">
-                No change to {chosenLabel} yet. Move the slider to test a rise
-                or drop.
-              </p>
-            ) : result.diffPaise === 0 ? (
-              <p className="break-words text-[16px] leading-6 text-ink">
-                With {chosenLabel}{" "}
-                {result.appliedPercent > 0
-                  ? `up ${result.appliedPercent}%`
-                  : `down ${Math.abs(result.appliedPercent)}%`}
-                : {formatRupees(result.newTotalPaise)} (no change).
-              </p>
+              </>
             ) : (
-              <p className="break-words text-[16px] leading-6 text-ink">
-                With {chosenLabel}{" "}
-                {result.appliedPercent > 0
-                  ? `up ${result.appliedPercent}%`
-                  : `down ${Math.abs(result.appliedPercent)}%`}
-                : {formatRupees(result.newTotalPaise)}, which is{" "}
-                {formatRupees(Math.abs(result.diffPaise))}{" "}
-                {result.diffPaise > 0 ? "more" : "less"}
-                {percentShareText ? ` (${percentShareText})` : ""}.
+              <p className="text-[16px] leading-6 text-quiet">
+                Type your own cost for {itemDisplay} to see the total.
               </p>
             )}
-          </>
-        ) : (
-          <p className="text-[14px] leading-5 text-quiet">
-            Type your own cost for {itemDisplay} to see the total.
-          </p>
-        )}
-      </div>
+          </div>
 
-      <p className="border-t border-line pt-4 text-[14px] leading-5 text-quiet">
-        Your own numbers. This is not a forecast.
-      </p>
+          <p className="text-[16px] leading-6 text-quiet">
+            Your own numbers. This is not a forecast.
+          </p>
+        </div>
+      </div>
     </section>
+  );
+}
+
+function CostBar({
+  label,
+  share,
+  className,
+}: {
+  label: string;
+  share: number;
+  className: string;
+}) {
+  return (
+    <span className="grid grid-cols-[44px_1fr] items-center gap-2">
+      {label}
+      <span className="h-4 overflow-hidden rounded bg-line">
+        <span
+          className={`block h-full rounded transition-[width] duration-200 ${className}`}
+          style={{ width: `${share * 100}%` }}
+        />
+      </span>
+    </span>
   );
 }

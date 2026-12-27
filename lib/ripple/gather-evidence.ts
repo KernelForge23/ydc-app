@@ -8,7 +8,7 @@ import { choosePageText, type PageText } from "./page-text";
 import type { ProposedMap } from "./propose-links";
 import { cleanText, isNearCopy, quoteIsOnPage } from "./quote-check";
 import { scoreLink } from "./score";
-import { markCopies, plainTitle, toSource } from "./sources";
+import { isShop, markCopies, plainTitle, toSource } from "./sources";
 import type { Evidence, RippleLink, RippleStreamEvent, Source } from "./types";
 
 const LINKS_AT_ONCE = 4;
@@ -17,6 +17,8 @@ const LINKS_PER_CALL = 3;
 const PAGES_PER_LINK = 3;
 const QUOTES_PER_LINK = 4;
 const PAGE_LENGTH = 6_000;
+/** A second search starts only this early, so that a slow run still has time for its actions. */
+const SECOND_SEARCH_WITHIN_MS = 30_000;
 
 /** For every prompt that picks quotes. */
 export const COPYING_RULES = `- Copy each quote exactly, character for character, from one passage. Do not fix,
@@ -93,11 +95,15 @@ export interface Page extends PageText {
   source: Source;
 }
 
-/** Finds quotes for and against every link. Code, not the model, decides which ones count. */
+/**
+ * Finds quotes for and against every link. Code, not the model, decides which ones count.
+ * A link that the first search leaves without support gets a second one, in other words.
+ */
 export async function gatherEvidence(
-  { links, queries }: Pick<ProposedMap, "links" | "queries">,
+  { links, queries, secondQueries }: Pick<ProposedMap, "links" | "queries"> & Partial<ProposedMap>,
   { signal, now = new Date(), send = () => {} }: GatherOptions = {},
 ): Promise<EvidenceFound> {
+  const started = performance.now();
   const quotes = noQuotes();
   const failed = new Set<string>();
   const credit: Credit = { isOut: false };
@@ -109,45 +115,89 @@ export async function gatherEvidence(
   const oneOfFew = limiter(LINKS_AT_ONCE);
   const readPage = pageReader(signal, credit);
 
-  const pages = links.map((link) =>
+  const searchFor = (query: string, known: Page[] = []) =>
     oneOfFew(async () => {
       try {
-        if (!credit.isOut) return await findPages(queries.get(link.id) ?? link.claim, readPage, signal, now);
+        if (!credit.isOut) return await findPages(query, readPage, signal, now, known);
       } catch (error) {
         if (signal?.aborted) throw error;
         if (isOutOfCredit(error)) credit.isOut = true;
       }
-      failed.add(link.id);
-      return [];
-    }),
-  );
+      return null;
+    });
+  const firstPages = links.map((link) => searchFor(queries.get(link.id) ?? link.claim));
+
+  /** Gives a link its evidence and label, and sends it. */
+  const finishLink = (link: RippleLink, evidence: Evidence[], pages: Map<string, Page>) => {
+    for (const { sourceId, quote } of evidence) used.add(pages.get(sourceId)!.source, quote);
+    const result = withScore({ ...link, evidence });
+    send({ type: "link", link: result });
+    return result;
+  };
+
+  async function checkGroup(group: RippleLink[], searched: Promise<Page[] | null>[]): Promise<RippleLink[]> {
+    const own = await Promise.all(searched);
+    const pages = joinPages(own.map((found) => found ?? []));
+    let evidence: Evidence[][] = group.map(() => []);
+    group.forEach(({ id }, index) => !own[index] && failed.add(id));
+    let isAiWorking = true;
+    if (pages.size > 0) {
+      try {
+        evidence = await findQuotes(group, queries, pages, quotes, signal);
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        isAiWorking = false;
+        group.forEach(({ id }, index) => own[index]?.length && failed.add(id));
+      }
+    }
+    if (signal?.aborted) throw signal.reason;
+
+    const mayTryAgain = isAiWorking && performance.now() - started < SECOND_SEARCH_WITHIN_MS;
+    const again = group.filter(
+      ({ id }, index) => mayTryAgain && secondQueries?.has(id) && !evidence[index].some(isSupport),
+    );
+    // Nobody has to wait for the links that already have their proof.
+    const done = new Map(
+      group.flatMap((link, index) =>
+        again.includes(link) ? [] : [[link.id, finishLink(link, evidence[index], pages)]],
+      ),
+    );
+    if (again.length > 0) {
+      const more = await searchAgain(again, again.map((link) => own[group.indexOf(link)]));
+      if (signal?.aborted) throw signal.reason;
+      const all = new Map([...more.pages, ...pages]);
+      again.forEach((link, index) => {
+        const both = [...evidence[group.indexOf(link)], ...more.evidence[index]];
+        done.set(link.id, finishLink(link, both, all));
+      });
+    }
+    return group.map(({ id }) => done.get(id)!);
+  }
+
+  /** Looks only at pages that the first search did not find. Without any, nothing changes. */
+  async function searchAgain(group: RippleLink[], known: (Page[] | null)[]) {
+    const own = await Promise.all(
+      group.map((link, index) => searchFor(secondQueries!.get(link.id)!, known[index] ?? [])),
+    );
+    const pages = joinPages(own.map((found) => found ?? []));
+    let evidence: Evidence[][] = group.map(() => []);
+    try {
+      if (pages.size > 0) evidence = await findQuotes(group, secondQueries!, pages, quotes, signal);
+      // This search worked, so a first one that failed no longer matters.
+      group.forEach(({ id }, index) => own[index] && failed.delete(id));
+    } catch (error) {
+      if (signal?.aborted) throw error;
+    }
+    return { evidence, pages };
+  }
 
   const groups = Array.from({ length: Math.ceil(links.length / LINKS_PER_CALL) }, (_, index) =>
     index * LINKS_PER_CALL,
   );
   const finished = await Promise.all(
-    groups.map(async (start) => {
-      const group = links.slice(start, start + LINKS_PER_CALL);
-      const own = await Promise.all(pages.slice(start, start + LINKS_PER_CALL));
-      const found = joinPages(own);
-      let evidence: Evidence[][] = group.map(() => []);
-      if (found.size > 0) {
-        try {
-          evidence = await findQuotes(group, queries, found, quotes, signal);
-        } catch (error) {
-          if (signal?.aborted) throw error;
-          group.forEach(({ id }, index) => own[index].length > 0 && failed.add(id));
-        }
-      }
-      if (signal?.aborted) throw signal.reason;
-
-      return group.map((link, index): RippleLink => {
-        for (const { sourceId, quote } of evidence[index]) used.add(found.get(sourceId)!.source, quote);
-        const result = withScore({ ...link, evidence: evidence[index] });
-        send({ type: "link", link: result });
-        return result;
-      });
-    }),
+    groups.map((start) =>
+      checkGroup(links.slice(start, start + LINKS_PER_CALL), firstPages.slice(start, start + LINKS_PER_CALL)),
+    ),
   );
 
   // A later link can show that two sources are copies of one story, which lowers a score.
@@ -165,6 +215,8 @@ export async function gatherEvidence(
     quotes,
   };
 }
+
+const isSupport = ({ stance }: Evidence): boolean => stance === "supports";
 
 /** Shared by the calls of one run, so that the first refusal stops the rest. */
 interface Credit {
@@ -196,10 +248,13 @@ async function findPages(
   readPage: ReadPage,
   signal: AbortSignal | undefined,
   now: Date,
+  known: Page[],
 ): Promise<Page[]> {
   const results = await search({ query, count: 6, freshness: "year", country: "IN" }, { signal });
+  const seen = new Set(known.map(({ source }) => source.id));
+  const fresh = results.filter((result) => !isShop(result.url) && !seen.has(toSource(result, now).id));
   const pages = await Promise.all(
-    choosePages(results, now).map(async ({ source, highlights }) => {
+    choosePages(fresh, now).map(async ({ source, highlights }) => {
       const text = choosePageText(await readPage(source), highlights, PAGE_LENGTH);
       return text && { source, ...text };
     }),

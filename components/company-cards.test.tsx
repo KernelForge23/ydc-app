@@ -34,9 +34,12 @@ describe("CompanyCards", () => {
         name: "Listed companies facing similar costs",
       }),
     ).toBeTruthy();
-    expect(screen.getByText("Patanjali Foods Limited")).toBeTruthy();
-    expect(screen.getByText("Bikaji Foods International Limited")).toBeTruthy();
-    expect(screen.getByText("ITC Limited")).toBeTruthy();
+    expect(saved.companies.length).toBeGreaterThan(0);
+    for (const { name, exposure } of saved.companies) {
+      expect(screen.getByText(name)).toBeTruthy();
+      // The sentence is an exact quote, so it is shown as one.
+      expect(screen.getByText(`“${exposure}”`).tagName).toBe("MARK");
+    }
     expect(
       screen.getByText("For information only. Not investment advice."),
     ).toBeTruthy();

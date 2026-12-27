@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { SearchResult } from "../you/search";
-import { dayOf, markCopies, publisherOf, tierOf, toSource } from "./sources";
+import { dayOf, isShop, markCopies, publisherOf, tierOf, toSource } from "./sources";
 
 const now = new Date("2026-12-26T20:00:00Z");
 const page = (url: string, title = "", pageAge: string | null = null): SearchResult => ({
@@ -84,4 +84,13 @@ it("keeps different stories apart", () => {
 
 it("uses the publisher when a page has no title", () => {
   expect(toSource(page("https://www.reuters.com/1", "  "), now).title).toBe("Reuters");
+});
+
+it.each([
+  ["https://www.tradeindia.com/manufacturers/foam.html", true],
+  ["https://plantin.alibaba.com/snacks", true],
+  ["https://nottradeindia.com/news", false],
+  ["https://www.thehindubusinessline.com/tradeindia.com", false],
+])("knows whether %s is a shop", (url, expected) => {
+  expect(isShop(url)).toBe(expected);
 });

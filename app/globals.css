@@ -1,25 +1,42 @@
 @import "tailwindcss";
 
 @theme {
-  --color-page: #f8fafc;
+  --color-page: #f3f6fc;
   --color-card: #ffffff;
-  --color-ink: #0f172a;
-  --color-quiet: #475569;
-  --color-accent: #1d4ed8;
-  --color-line: #cbd5e1;
-  --color-field: #64748b;
+  --color-ink: #0d1b3e;
+  --color-quiet: #49557a;
+  --color-accent: #12309a;
+  --color-accent-deep: #0b2174;
+  --color-sky: #e3e9fb;
+  --color-line: #cfd6ea;
+  --color-field: #66729a;
+  --color-signal: #ffd400;
+  --color-signal-deep: #d6ae00;
+  --color-night: #0d1b3e;
+  --color-mark: #ffec8a;
   --color-supported: #15803d;
-  --color-caution: #b45309;
-  --color-muted: #64748b;
+  --color-caution: #c2410c;
+  --color-muted: #5d6886;
+  /* The same three meanings on the dark board. */
+  --color-supported-bright: #5fe08e;
+  --color-caution-bright: #ffb27a;
+  --color-muted-bright: #b9c3df;
 }
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-overpass);
 }
 
 :root {
   color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+p {
+  text-wrap: pretty;
 }
 
 body {
@@ -29,25 +46,313 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 3px solid var(--color-accent);
   outline-offset: 2px;
 }
 
-@keyframes ripple-fade-in {
-  from {
-    opacity: 0;
+.on-blue :focus-visible {
+  outline-color: var(--color-signal);
+}
+
+/* A heading that only receives the focus from us is not a control, so it gets no frame. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
+@layer components {
+  .shell {
+    margin-inline: auto;
+    width: 100%;
+    max-width: 1200px;
+    padding-inline: 16px;
   }
-  to {
-    opacity: 1;
+
+  .panel {
+    border: 1px solid var(--color-line);
+    border-radius: 16px;
+    background: var(--color-card);
+  }
+
+  .title {
+    font-size: clamp(26px, 3vw, 34px);
+    font-weight: 800;
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  .btn {
+    display: inline-flex;
+    min-height: 48px;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 10px;
+    padding: 10px 20px;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 22px;
+    text-align: center;
+    transition:
+      transform 120ms ease-out,
+      box-shadow 120ms ease-out,
+      background-color 120ms ease-out,
+      border-color 120ms ease-out;
+  }
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+  .btn-go {
+    background: var(--color-signal);
+    color: var(--color-ink);
+    box-shadow: 0 3px 0 var(--color-signal-deep);
+  }
+  .btn-go:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-signal), white 25%);
+  }
+  .btn-go:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 0 0 var(--color-signal-deep);
+  }
+  .btn-blue {
+    background: var(--color-accent);
+    color: var(--color-card);
+    box-shadow: 0 3px 0 var(--color-accent-deep);
+  }
+  .btn-blue:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-accent), white 12%);
+  }
+  .btn-blue:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 0 0 var(--color-accent-deep);
+  }
+  .btn-line {
+    border: 2px solid var(--color-line);
+    background: var(--color-card);
+    color: var(--color-accent);
+  }
+  .btn-line:hover:not(:disabled) {
+    border-color: var(--color-accent);
+    background: var(--color-sky);
+  }
+  .btn-line:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  .field {
+    min-height: 48px;
+    width: 100%;
+    border: 1.5px solid var(--color-field);
+    border-radius: 10px;
+    background: var(--color-card);
+    padding: 10px 14px;
+    font-size: 17px;
+    line-height: 24px;
+    color: var(--color-ink);
+    transition:
+      border-color 120ms ease-out,
+      box-shadow 120ms ease-out;
+  }
+  .field::placeholder {
+    color: var(--color-muted);
+  }
+  .field:hover {
+    border-color: var(--color-accent);
+  }
+  .field:focus-visible {
+    border-color: var(--color-accent);
+    outline: 3px solid color-mix(in srgb, var(--color-accent), transparent 65%);
+    outline-offset: 0;
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--color-caution);
+  }
+  .field:disabled {
+    opacity: 0.6;
+  }
+
+  .text-link {
+    color: var(--color-accent);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    overflow-wrap: anywhere;
+  }
+  .text-link:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  /* A square metro sign: "For", "Against", a station number. */
+  .sign {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 6px;
+    padding: 5px 12px 4px 9px;
+    font-size: 16px;
+    font-weight: 800;
+    line-height: 22px;
+    color: var(--color-card);
+  }
+
+  .note {
+    border-radius: 10px;
+    background: var(--color-page);
+    padding: 14px 16px;
+    font-size: 16px;
+    line-height: 24px;
+    color: var(--color-quiet);
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary {
+    list-style: none;
+  }
+  .fold > summary .fold-arrow {
+    transition: transform 160ms ease-out;
+  }
+  .fold[open] > summary .fold-arrow {
+    transform: rotate(90deg);
+  }
+
+  /* The vertical line on phones. Each label has its own pattern, not only a colour. */
+  .rail {
+    width: 9px;
+    border-radius: 5px;
+    background: var(--rail);
+  }
+  .rail-supported {
+    --rail: var(--color-supported);
+  }
+  .rail-limited {
+    --rail: var(--color-caution);
+  }
+  .rail-disputed {
+    --rail: repeating-linear-gradient(
+      var(--color-caution) 0 15px,
+      var(--color-line) 15px 21px
+    );
+  }
+  .rail-unproven {
+    --rail: radial-gradient(circle, var(--color-muted) 3.5px, transparent 4px)
+      center top / 9px 15px repeat-y;
+  }
+  .rail-checking {
+    --rail: var(--color-line);
   }
 }
 
-.ripple-node-enter {
-  animation: ripple-fade-in 240ms ease-out both;
+/* ---- Motion. Each effect shows something real, and plays once. ---- */
+
+/** The map waits until you can see it, so nothing plays off screen. */
+.is-waiting * {
+  animation-play-state: paused !important;
+}
+
+/** A link is drawn when its label arrives. */
+.route-reveal {
+  stroke-dasharray: 1;
+  animation: route-draw 900ms ease-in-out both;
+  animation-delay: var(--delay, 0ms);
+}
+@keyframes route-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+/** Only while a link is being checked. */
+.route-searching {
+  stroke-dasharray: 10 14;
+  animation: route-search 900ms linear infinite;
+}
+@keyframes route-search {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.station-arrive {
+  animation: station-arrive 380ms cubic-bezier(0.2, 1.3, 0.4, 1) both;
+  animation-delay: var(--delay, 0ms);
+}
+@keyframes station-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/** The train follows only links that have evidence, then leaves. */
+.train {
+  opacity: 0;
+  offset-rotate: auto;
+  animation: train-run 3400ms ease-in-out var(--delay, 0ms) both;
+}
+@keyframes train-run {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  8%,
+  90% {
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+/** The highlighter runs over a quote, line after line, when it opens. */
+.quote-mark {
+  background: linear-gradient(var(--color-mark), var(--color-mark)) no-repeat 0 0 / 100%
+    100%;
+  color: inherit;
+  padding-block: 2px;
+  animation: quote-mark 900ms ease-out 120ms both;
+}
+@keyframes quote-mark {
+  from {
+    background-size: 0 100%;
+  }
+}
+
+.bar-grow {
+  transform-origin: left;
+  animation: bar-grow 700ms ease-out both;
+}
+@keyframes bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.pulse-ring {
+  animation: pulse-ring 1400ms ease-out infinite;
+}
+@keyframes pulse-ring {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-signal-deep), transparent 30%);
+  }
+  to {
+    box-shadow: 0 0 0 10px transparent;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ripple-node-enter {
-    animation: none;
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

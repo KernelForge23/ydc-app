@@ -15,7 +15,7 @@ const box = (key: string, level: number, extra: Partial<Box> = {}): Box => ({
 });
 const cost = (key: string, level: number, label = `Your ${key} costs`) => box(key, level, { kind: "impact", label });
 const link = (from: string, to: string, claim = `The ${from} may raise ${to}.`) => ({
-  from, to, claim, query: `${from} ${to} India`,
+  from, to, claim, query: `${from} ${to} India`, secondQuery: `${to} price news`,
 });
 const EVENT = "Shipping disruption in the Strait of Hormuz";
 const good: Proposal = {
@@ -44,6 +44,9 @@ function expectValid(map: ProposedMap) {
     expect(item).toMatchObject({ status: "checking", score: null, scoreParts: null, evidence: [] });
     expect(item.claim.length).toBeLessThanOrEqual(200);
     expect(map.queries.get(item.id)).toBeTruthy();
+    expect(map.secondQueries.get(item.id)).not.toBe(map.queries.get(item.id));
+    // A route ends at the user's own cost.
+    expect(map.nodes.find(({ id }) => id === item.from)!.kind).not.toBe("impact");
   }
 }
 
@@ -63,6 +66,7 @@ describe("the rules", () => {
       ["l-oil-oil-bill", "The oil may raise oil-bill."],
     ]);
     expect(map.queries.get("l-freight-oil")).toBe("freight oil India");
+    expect(map.secondQueries.get("l-freight-oil")).toBe("oil price news");
   });
 
   it("makes its own event box and ignores the model's", () => {
@@ -87,6 +91,18 @@ describe("the rules", () => {
       [link("event", "freight"), link("freight", "oil"), link("oil", "freight"), link("freight", "bill"), link("event", "oil"),
         link("oil", "bill"), link("bill", "deep"), link("event", "half")]);
     expect(ends(map)).toEqual(["event>freight", "freight>oil", "oil>bill"]);
+  });
+
+  it("lets a route to the user's cost be one, two or three steps long", () => {
+    const map = build([cost("petrol", 1), box("oil", 1), cost("tyres", 2), box("rubber", 2), cost("mats", 3)],
+      [link("event", "petrol"), link("event", "oil"), link("oil", "tyres"), link("oil", "rubber"), link("rubber", "mats")]);
+    expectValid(map);
+    expect(ends(map)).toEqual(["event>petrol", "event>oil", "oil>tyres", "oil>rubber", "rubber>mats"]);
+  });
+
+  it("ends each route at the user's cost", () => {
+    const map = build([cost("petrol", 1), box("fares", 2), cost("tyres", 2)], [link("event", "petrol"), link("petrol", "fares"), link("petrol", "tyres")]);
+    expect(ends(map)).toEqual(["event>petrol"]);
   });
 
   it("drops boxes that can't be reached, and boxes with no links", () => {
@@ -135,6 +151,12 @@ describe("the rules", () => {
     expectValid(map);
     expect(map.nodes.map((n) => n.id)).toEqual(["n-event", "n-oil-price", "n-oil-price-2", "n-box", "n-box-2"]);
     expect(map.queries.get("l-event-box")).toBe(`${EVENT} Label तेल`);
+  });
+
+  it("never searches for the same words twice", () => {
+    const map = build([box("a", 1, { label: "Fuel costs" }), box("b", 1), box("c", 1)],
+      [{ ...link("event", "a"), secondQuery: "Event A, India" }, { ...link("event", "b"), secondQuery: " " }, { ...link("event", "c"), query: "", secondQuery: "" }]);
+    expect([...map.secondQueries]).toEqual([["l-event-a", `${EVENT} Fuel costs`], ["l-event-b", `${EVENT} Label b`]]);
   });
 
   it("obeys every rule for 2,000 random proposals", () => {

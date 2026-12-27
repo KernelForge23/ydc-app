@@ -6,19 +6,21 @@ A bakery owner in Pune reads that ships can't pass the Strait of Hormuz. Will co
 
 Ripple takes a news event and a small business, and draws a map of how one could affect the other. Every link in the map is checked against web sources. You can open the exact quote behind it, see what speaks against it, and see which links nobody could prove.
 
-<!-- PUBLIC LINK: add "**Try it:** https://..." here -->
+**Try it:** [ydc-app.vercel.app](https://ydc-app.vercel.app). The saved example is open to everyone. Live runs and questions need an access code.
 <!-- SCREENSHOT: add ![Ripple's map of the Hormuz disruption for a bakery](public/screenshot.png) here -->
 
 ## How it works
 
 1. **Find the event.** Ripple searches for recent reports and writes a short summary. If nobody reported the event, it stops. If the news says the opposite of what you typed, it follows the news and tells you.
 2. **Propose the links.** Gemini suggests how the event could reach the things your business buys. At this point nothing counts as proven.
-3. **Look for evidence.** For each link, Ripple searches the web and opens the pages. Gemini picks quotes, and code checks that each one is on its page word for word.
+3. **Look for evidence.** For each link, Ripple searches the web and opens the pages. Gemini picks quotes, and code checks that each one is on its page word for word. If a link finds no support, Ripple searches once more in other words.
 4. **Look for the opposite.** A separate search looks for facts against every link, such as a tax cut or falling prices.
 5. **Score and label.** Code gives each link a score and one of four labels.
 6. **Suggest what to do.** You get up to three small steps for this week, based only on links that have evidence.
 
 Results appear as they arrive, usually starting within five seconds.
+
+You can also ask a question about any link, see listed companies that face similar costs, and try a percentage change on your own costs. That calculator uses only your numbers and is not a forecast.
 
 ## What each You.com API does
 

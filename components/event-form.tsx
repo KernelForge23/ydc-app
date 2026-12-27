@@ -1,7 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { ArrowIcon, CrossIcon } from "@/components/icons";
 import { BAKERY_EXAMPLE_REQUEST } from "@/lib/client/bakery-example";
+import { EXAMPLE_EVENTS } from "@/lib/client/example-events";
 import {
   MAX_INPUT_LENGTH,
   MAX_PURCHASES,
@@ -15,11 +17,13 @@ type FieldErrors = Partial<Record<FieldName, string>>;
 
 export interface EventFormProps {
   onSubmit: (request: RippleRequest) => void;
-  /** Optional handler for the saved example button (hidden until Phase B8). */
+  /** Optional handler for the saved example button. */
   onOpenSaved?: () => void;
   /** Optional initial values (e.g. when returning to the form after a failure). */
   initialValue?: Partial<RippleRequest>;
-  /** Optional extra content rendered directly above the main submit button (e.g. access code in B7). */
+  /** A message about the last try, shown at the top of the form. */
+  message?: React.ReactNode;
+  /** Extra content right above the main button, such as the access code. */
   beforeSubmit?: React.ReactNode;
   disabled?: boolean;
 }
@@ -43,6 +47,7 @@ export function EventForm({
   onSubmit,
   onOpenSaved,
   initialValue,
+  message,
   beforeSubmit,
   disabled = false,
 }: EventFormProps) {
@@ -181,13 +186,14 @@ export function EventForm({
     purchaseRef.current?.focus();
   }
 
-  function handleUseBakeryExample() {
+  /** Fills in the form and sends nothing, so the user can still change it. */
+  function handleUseExample(example: RippleRequest) {
     if (disabled) return;
     submittedRef.current = false;
-    setEvent(BAKERY_EXAMPLE_REQUEST.event);
-    setBusinessType(BAKERY_EXAMPLE_REQUEST.businessType);
-    setCity(BAKERY_EXAMPLE_REQUEST.city);
-    setPurchases([...BAKERY_EXAMPLE_REQUEST.purchases]);
+    setEvent(example.event);
+    setBusinessType(example.businessType);
+    setCity(example.city);
+    setPurchases([...example.purchases]);
     setPurchaseDraft("");
     setErrors({});
     setPurchaseNotice(null);
@@ -263,257 +269,282 @@ export function EventForm({
     .join(" ");
 
   return (
-    <section
-      aria-labelledby="ripple-start-heading"
-      className="mx-auto w-full max-w-2xl rounded-lg border border-line bg-card p-6 sm:p-8"
-    >
-      <div className="mb-6">
-        <h1
-          id="ripple-start-heading"
-          className="text-[28px] font-semibold leading-tight tracking-tight text-ink"
-        >
-          See how the news may affect your business
-        </h1>
-        <p className="mt-2 text-[16px] leading-6 text-quiet">
-          Every link comes with a source you can check.
-        </p>
+    <section aria-labelledby="ripple-start-heading">
+      <div className="on-blue relative -mt-px overflow-hidden bg-accent pb-28 text-card sm:pb-32">
+        <HeroLines />
+        <div className="shell relative pt-10 sm:pt-16">
+          <h1
+            id="ripple-start-heading"
+            className="max-w-[17ch] text-[clamp(38px,6vw,68px)] font-extrabold leading-[1.02] tracking-[-0.03em] text-balance"
+          >
+            Find the route from the news to your business
+          </h1>
+          <p className="mt-5 max-w-[48ch] text-[19px] leading-7 text-card/90 sm:text-[21px] sm:leading-8">
+            Ripple shows how an event may reach the things you buy, and the quote behind each step.
+          </p>
+        </div>
       </div>
 
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
-        <div className="flex flex-col gap-2">
-          <label
-            htmlFor="ripple-event"
-            className="text-[14px] font-semibold leading-5 text-ink"
-          >
-            News event
-          </label>
-          <input
-            ref={eventRef}
-            id="ripple-event"
-            name="event"
-            type="text"
-            value={event}
-            disabled={disabled}
-            onChange={(e) => {
-              setEvent(e.target.value);
-              clearFieldError("event");
-            }}
-            placeholder="e.g. Shipping disruption in the Strait of Hormuz"
-            aria-invalid={Boolean(errors.event)}
-            aria-describedby={errors.event ? "ripple-event-error" : undefined}
-            className="min-h-[44px] w-full rounded-lg border border-field bg-card px-4 py-2 text-[16px] leading-6 text-ink placeholder:text-quiet disabled:opacity-60"
-          />
-          {errors.event ? (
-            <p
-              id="ripple-event-error"
-              role="alert"
-              className="text-[14px] font-medium leading-5 text-caution"
-            >
-              {errors.event}
-            </p>
-          ) : null}
-        </div>
+      <div className="shell relative -mt-20 sm:-mt-24">
+        <form
+          id="plan"
+          onSubmit={handleSubmit}
+          noValidate
+          className="flex scroll-mt-24 flex-col gap-6 rounded-2xl bg-card p-5 shadow-[0_24px_60px_-28px_rgb(13_27_62/0.55)] sm:p-8"
+        >
+          {message}
 
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:gap-4">
-          <div className="flex flex-col gap-2">
-            <label
-              htmlFor="ripple-business-type"
-              className="text-[14px] font-semibold leading-5 text-ink"
-            >
-              Type of business
-            </label>
-            <input
-              ref={businessTypeRef}
+          <div className="grid gap-5 lg:grid-cols-[1.7fr_1fr_1fr]">
+            <TextField
+              id="ripple-event"
+              name="event"
+              label="News event"
+              placeholder="e.g. Shipping disruption in the Strait of Hormuz"
+              inputRef={eventRef}
+              value={event}
+              error={errors.event}
+              disabled={disabled}
+              onChange={(value) => {
+                setEvent(value);
+                clearFieldError("event");
+              }}
+            />
+            <TextField
               id="ripple-business-type"
               name="businessType"
-              type="text"
+              label="Type of business"
+              placeholder="e.g. Bakery"
+              inputRef={businessTypeRef}
               value={businessType}
+              error={errors.businessType}
               disabled={disabled}
-              onChange={(e) => {
-                setBusinessType(e.target.value);
+              onChange={(value) => {
+                setBusinessType(value);
                 clearFieldError("businessType");
               }}
-              placeholder="e.g. Bakery"
-              aria-invalid={Boolean(errors.businessType)}
-              aria-describedby={
-                errors.businessType ? "ripple-business-type-error" : undefined
-              }
-              className="min-h-[44px] w-full rounded-lg border border-field bg-card px-4 py-2 text-[16px] leading-6 text-ink placeholder:text-quiet disabled:opacity-60"
             />
-            {errors.businessType ? (
-              <p
-                id="ripple-business-type-error"
-                role="alert"
-                className="text-[14px] font-medium leading-5 text-caution"
-              >
-                {errors.businessType}
-              </p>
-            ) : null}
+            <TextField
+              id="ripple-city"
+              name="city"
+              label="City"
+              placeholder="e.g. Pune"
+              inputRef={cityRef}
+              value={city}
+              error={errors.city}
+              disabled={disabled}
+              onChange={(value) => {
+                setCity(value);
+                clearFieldError("city");
+              }}
+            />
           </div>
 
           <div className="flex flex-col gap-2">
-            <label
-              htmlFor="ripple-city"
-              className="text-[14px] font-semibold leading-5 text-ink"
-            >
-              City
+            <label htmlFor="ripple-purchase" className="font-bold">
+              Main purchases (optional)
             </label>
-            <input
-              ref={cityRef}
-              id="ripple-city"
-              name="city"
-              type="text"
-              value={city}
-              disabled={disabled}
-              onChange={(e) => {
-                setCity(e.target.value);
-                clearFieldError("city");
-              }}
-              placeholder="e.g. Pune"
-              aria-invalid={Boolean(errors.city)}
-              aria-describedby={errors.city ? "ripple-city-error" : undefined}
-              className="min-h-[44px] w-full rounded-lg border border-field bg-card px-4 py-2 text-[16px] leading-6 text-ink placeholder:text-quiet disabled:opacity-60"
-            />
-            {errors.city ? (
-              <p
-                id="ripple-city-error"
-                role="alert"
-                className="text-[14px] font-medium leading-5 text-caution"
+            <p id="ripple-purchase-hint" className="text-[16px] leading-6 text-quiet">
+              Add up to {MAX_PURCHASES} things you buy regularly. Press Enter or select Add after
+              each one. ({purchases.length} of {MAX_PURCHASES} added)
+            </p>
+
+            <div className="flex max-w-xl gap-2">
+              <input
+                ref={purchaseRef}
+                id="ripple-purchase"
+                name="purchase"
+                type="text"
+                value={purchaseDraft}
+                disabled={disabled}
+                onChange={(e) => {
+                  setPurchaseDraft(e.target.value);
+                  setPurchaseNotice(null);
+                  clearFieldError("purchases");
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAddPurchase();
+                  }
+                }}
+                placeholder="e.g. Edible oil and fat"
+                aria-invalid={Boolean(errors.purchases)}
+                aria-describedby={purchaseDescribedBy}
+                className="field min-w-0 flex-1"
+              />
+              <button
+                type="button"
+                onClick={handleAddPurchase}
+                disabled={disabled}
+                className="btn btn-line shrink-0"
               >
-                {errors.city}
+                Add
+              </button>
+            </div>
+
+            {errors.purchases ? (
+              <FieldError id="ripple-purchase-error">{errors.purchases}</FieldError>
+            ) : null}
+
+            {!errors.purchases && purchaseNotice ? (
+              <p id="ripple-purchase-notice" role="status" className="text-[16px] text-quiet">
+                {purchaseNotice}
               </p>
             ) : null}
-          </div>
-        </div>
 
-        <div className="flex flex-col gap-2">
-          <label
-            htmlFor="ripple-purchase"
-            className="text-[14px] font-semibold leading-5 text-ink"
-          >
-            Main purchases (optional)
-          </label>
-          <p
-            id="ripple-purchase-hint"
-            className="text-[14px] leading-5 text-quiet"
-          >
-            Add up to {MAX_PURCHASES} things you buy regularly. Press Enter or
-            select Add after each one. ({purchases.length} of {MAX_PURCHASES}{" "}
-            added)
-          </p>
-
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <input
-              ref={purchaseRef}
-              id="ripple-purchase"
-              name="purchase"
-              type="text"
-              value={purchaseDraft}
-              disabled={disabled}
-              onChange={(e) => {
-                setPurchaseDraft(e.target.value);
-                setPurchaseNotice(null);
-                clearFieldError("purchases");
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  handleAddPurchase();
-                }
-              }}
-              placeholder="e.g. Edible oil and fat"
-              aria-invalid={Boolean(errors.purchases)}
-              aria-describedby={purchaseDescribedBy}
-              className="min-h-[44px] flex-1 rounded-lg border border-field bg-card px-4 py-2 text-[16px] leading-6 text-ink placeholder:text-quiet disabled:opacity-60"
-            />
-            <button
-              type="button"
-              onClick={handleAddPurchase}
-              disabled={disabled}
-              className="min-h-[44px] shrink-0 rounded-lg border border-field bg-card px-4 py-2 text-[16px] font-medium text-ink hover:bg-page disabled:opacity-60"
-            >
-              Add
-            </button>
-          </div>
-
-          {errors.purchases ? (
-            <p
-              id="ripple-purchase-error"
-              role="alert"
-              className="text-[14px] font-medium leading-5 text-caution"
-            >
-              {errors.purchases}
-            </p>
-          ) : null}
-
-          {!errors.purchases && purchaseNotice ? (
-            <p
-              id="ripple-purchase-notice"
-              role="status"
-              className="text-[14px] leading-5 text-quiet"
-            >
-              {purchaseNotice}
-            </p>
-          ) : null}
-
-          {purchases.length > 0 ? (
-            <ul
-              aria-label="Added purchases"
-              className="mt-2 flex flex-wrap gap-2"
-            >
-              {purchases.map((item, index) => (
-                <li
-                  key={`${index}-${item}`}
-                  className="inline-flex max-w-full items-center gap-2 rounded-lg border border-line bg-page px-4 py-2 text-[14px] leading-5 text-ink"
-                >
-                  <span className="break-words">{item}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleRemovePurchase(index)}
-                    disabled={disabled}
-                    aria-label={`Remove ${item}`}
-                    className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg text-[16px] font-semibold text-quiet hover:text-ink disabled:opacity-60 min-[900px]:min-h-[32px] min-[900px]:min-w-[32px] min-[900px]:text-[14px]"
+            {purchases.length > 0 ? (
+              <ul aria-label="Added purchases" className="mt-1 flex flex-wrap gap-2">
+                {purchases.map((item, index) => (
+                  <li
+                    key={`${index}-${item}`}
+                    className="inline-flex max-w-full items-center rounded-full bg-sky pl-4 font-semibold text-accent"
                   >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
+                    <span className="min-w-0 break-words py-1.5">{item}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemovePurchase(index)}
+                      disabled={disabled}
+                      aria-label={`Remove ${item}`}
+                      className="grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-accent hover:text-card disabled:opacity-60"
+                    >
+                      <CrossIcon className="h-4 w-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
 
-        {beforeSubmit ? <div>{beforeSubmit}</div> : null}
+          {beforeSubmit ? <div>{beforeSubmit}</div> : null}
 
-        <div className="flex flex-col gap-2 pt-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <button
-            type="submit"
-            disabled={disabled}
-            className="min-h-[44px] rounded-lg bg-accent px-6 py-2 text-[16px] font-semibold text-card hover:opacity-95 disabled:opacity-60"
-          >
-            Show the ripple
-          </button>
-
-          <button
-            type="button"
-            onClick={handleUseBakeryExample}
-            disabled={disabled}
-            className="min-h-[44px] rounded-lg border border-line bg-card px-4 py-2 text-[16px] font-medium text-ink hover:bg-page disabled:opacity-60"
-          >
-            Use the bakery example
-          </button>
-
-          {onOpenSaved ? (
-            <button
-              type="button"
-              onClick={onOpenSaved}
-              disabled={disabled}
-              className="min-h-[44px] rounded-lg px-4 py-2 text-[16px] font-medium text-accent underline-offset-4 hover:underline disabled:opacity-60"
-            >
-              Open the saved example
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+            <button type="submit" disabled={disabled} className="btn btn-go px-7 text-[18px]">
+              Show the route
+              <ArrowIcon />
             </button>
-          ) : null}
-        </div>
-      </form>
+            {onOpenSaved ? (
+              <button
+                type="button"
+                onClick={onOpenSaved}
+                disabled={disabled}
+                className="btn btn-line"
+              >
+                Open the saved example
+              </button>
+            ) : null}
+          </div>
+
+          <div className="flex flex-col gap-2.5 border-t border-line pt-5">
+            <p className="text-[16px] leading-6 text-quiet">
+              Or fill in an example, then change what you like:
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <ExampleButton disabled={disabled} onClick={() => handleUseExample(BAKERY_EXAMPLE_REQUEST)}>
+                Use the bakery example
+              </ExampleButton>
+              {EXAMPLE_EVENTS.map(({ name, request }) => (
+                <ExampleButton key={name} disabled={disabled} onClick={() => handleUseExample(request)}>
+                  {name}
+                </ExampleButton>
+              ))}
+            </div>
+          </div>
+        </form>
+      </div>
     </section>
+  );
+}
+
+/** Metro lines that run into the form. They are drawn once and mean nothing on their own. */
+function HeroLines() {
+  const lines = [
+    { d: "M760 -10V60L640 180V420", className: "stroke-signal", delay: 0 },
+    { d: "M800 -10V76L664 212V420", className: "stroke-card/35", delay: 180 },
+    { d: "M840 -10V92L688 244V420", className: "stroke-card/20", delay: 360 },
+  ];
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 900 400"
+      fill="none"
+      preserveAspectRatio="xMaxYMin slice"
+      className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-[70%] lg:block"
+    >
+      {lines.map(({ d, className, delay }) => (
+        <path
+          key={d}
+          d={d}
+          pathLength={1}
+          strokeWidth={11}
+          strokeLinejoin="round"
+          className={`route-reveal ${className}`}
+          style={{ "--delay": `${delay}ms` } as React.CSSProperties}
+        />
+      ))}
+      <circle cx={700} cy={120} r={11} strokeWidth={5} className="fill-accent stroke-card" />
+      <circle cx={732} cy={144} r={11} strokeWidth={5} className="fill-accent stroke-card" />
+    </svg>
+  );
+}
+
+function ExampleButton(props: { disabled: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className="min-h-[44px] cursor-pointer rounded-full border-2 border-line px-4 pb-1.5 pt-2 text-[16px] font-semibold leading-5 text-accent transition-colors hover:border-accent hover:bg-sky disabled:opacity-60"
+    />
+  );
+}
+
+function FieldError({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <p id={id} role="alert" className="text-[16px] font-semibold leading-6 text-caution">
+      {children}
+    </p>
+  );
+}
+
+function TextField({
+  id,
+  name,
+  label,
+  placeholder,
+  inputRef,
+  value,
+  error,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  name: string;
+  label: string;
+  placeholder: string;
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  value: string;
+  error?: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="font-bold">
+        {label}
+      </label>
+      <input
+        ref={inputRef}
+        id={id}
+        name={name}
+        type="text"
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${id}-error` : undefined}
+        className="field"
+      />
+      {error ? <FieldError id={`${id}-error`}>{error}</FieldError> : null}
+    </div>
   );
 }
