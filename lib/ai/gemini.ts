@@ -50,7 +50,8 @@ export interface GenerateInput<T> {
 
 /**
  * Asks the main model. If it fails or is slow, asks the backup too and takes the first
- * good answer. If both fail, asks the main model one last time if there is time left.
+ * good answer. If both fail, asks one last time if there is time left. A main model that is
+ * over its limit can stay so all day, so then the backup also covers for itself.
  */
 export async function generate<T>({
   system,
@@ -116,20 +117,28 @@ export async function generate<T>({
     if (signal?.aborted) throw new AiError("cancelled");
 
     const failures: AiError[] = [];
-    const calls = main === BACKUP_MODEL ? [first] : [first, settle(ask(BACKUP_MODEL))];
+    const calls = [first];
+    const isOverLimit = main !== BACKUP_MODEL && early?.failure.code === "rate_limit";
+    if (main !== BACKUP_MODEL) {
+      const backup = settle(ask(BACKUP_MODEL));
+      calls.push(backup);
+      const isSlow =
+        isOverLimit && !(await Promise.race([backup, wait(timeoutMs * SLOW_SHARE, signal)]));
+      if (signal?.aborted) throw new AiError("cancelled");
+      if (isSlow) calls.push(settle(ask(BACKUP_MODEL)));
+    }
     for await (const result of asTheyEnd(calls)) {
       if ("answer" in result) return result.answer;
       failures.push(result.failure);
     }
-    const mainFailure = (await first) as Failed;
     const last = failures.at(-1)!;
-    // Asking again within the same minute can't help a model that is over its limit.
-    const isOverLimit = main !== BACKUP_MODEL && mainFailure.failure.code === "rate_limit";
     const isTooLate = performance.now() + retryWaitMs >= deadline;
-    if (isOverLimit || isTooLate || !failures.every(mayRetry)) throw last;
+    // Asking again within the same minute can't help a model that is over its limit.
+    const isAnyoneLeft = failures.some(({ code }) => code !== "rate_limit") || main === BACKUP_MODEL;
+    if (isTooLate || !isAnyoneLeft || !failures.every(mayRetry)) throw last;
     await wait(retryWaitMs, signal);
     if (signal?.aborted) throw new AiError("cancelled");
-    return await ask(main);
+    return await ask(isOverLimit ? BACKUP_MODEL : main);
   } finally {
     finished.abort();
   }

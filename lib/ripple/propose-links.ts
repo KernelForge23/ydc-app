@@ -10,29 +10,51 @@ const MAX_CLAIM = 200;
 const MAX_QUERY = 150;
 
 const SYSTEM = `You map how a news event could affect one small business.
-First think about each purchase: what it is made from, where it comes from and how it is
-shipped or powered. Then connect the event to it through the most direct real-world route.
+First think about each purchase in turn: what it is made from, where it comes from and how it
+is shipped or powered. Then connect the event to it through the most direct real-world route.
+Follow what changes prices, taxes or supply, not protests, politics or opinions.
 Boxes:
 - The event already exists with key "event" at level 0. Do not create it.
-- Level 1: two or three different direct effects of the event. Choose the best-known ones,
-  which newspapers would report first.
-- Level 2: what those change in the markets or materials behind the purchases.
-- Level 3: this business's own costs or supplies, with kind "impact" and a label that
-  starts with "Your", such as "Your flour costs". All other boxes have kind "effect".
-- Give each affected purchase its own impact box and name the purchase. Never add a
-  general box such as "Your expenses" or "Your profits".
-- Leave out any purchase that has no believable connection to the event.
+- The level of a box is its number of steps from the event: 1, 2 or 3.
+- Each affected purchase gets its own box of kind "impact". Its label starts with "Your" and
+  names the purchase, such as "Your flour costs". It is always the end of a route, at
+  whichever level the route ends. All other boxes have kind "effect".
+- Give each purchase the shortest route that is still true. One step is fine when the event
+  is about the purchase itself, such as its price, its tax or its supply.
+- Add a box in the middle only for a different thing that newspapers report on its own, such
+  as crude oil prices, sea freight rates, an import duty or a harvest.
+- Never add a middle box that only repeats the event or the purchase, such as "New tax rules"
+  after a tax change, or "Wholesale petrol prices" before "Your petrol costs". Never use vague
+  boxes, such as "Supply chain costs", "Compliance costs", "Your expenses" or "Your profits".
+- Leave out a purchase when its connection to the event is only a guess. Keep the ones that a
+  business newspaper has probably written about.
+- If that leaves fewer than 3 links, add another real route to the same purchase, through
+  something else that newspapers report, such as the harvest, stocks or an export rule.
 - A label names a thing that can go up or down, such as "Freight costs", not "Freight
   costs rise". It has at most 5 words, in plain English.
 Links:
 - A link always goes from one level to the next one: 0 to 1, 1 to 2, or 2 to 3.
-- Every box must be reachable from the event.
-- Aim for 6 to 8 links, and never more than ${MAX_LINKS}.
+- Every box must be reachable from the event, and every route must end at a "Your" box.
+- Aim for 5 to 8 links, and never more than ${MAX_LINKS}. Fewer true links are better than more.
 - Each claim is one short sentence that says how the cause leads to the effect. It is about
   the same two things as the labels of its boxes. Write "may", never "will".
 - Do not state numbers, prices or dates. We look for evidence later.
-- For each link write a web search query of 4 to 12 words that could find news or official
-  evidence for that link, naming the product and the country.`;
+Searches:
+- For each link write two web searches of 4 to 9 words that could find a news report or an
+  official notice about it. Write each one like the headline of that report: what changed,
+  the product, and what happened to its price or supply because of it.
+  Good: "sugar mills raise prices after export ban", "cement prices rise as coal gets costlier
+  India", "import duty cut on cotton lowers yarn prices".
+- Both searches name the cause. A search for a price alone, such as "sugar price India", finds
+  only shops and price lists, never the reason.
+- Search for what the news says happened: a cut when prices may fall, a hike when they may rise.
+- "secondQuery" is another headline for the same link, in different words: use a more common
+  name for the product or its raw material, or name who acts, such as makers, dealers,
+  importers or the government.
+- Name India or the state when it matters. Name the city only for things with a city price,
+  such as fuel, vegetables or milk.
+- Never write a question, never use impact, effect, affect, influence, trend, update or
+  correlation, and never name the business, because nobody reports on that.`;
 
 const proposalShape = z.object({
   nodes: z.array(
@@ -45,7 +67,13 @@ const proposalShape = z.object({
     }),
   ),
   links: z.array(
-    z.object({ from: z.string(), to: z.string(), claim: z.string(), query: z.string() }),
+    z.object({
+      from: z.string(),
+      to: z.string(),
+      claim: z.string(),
+      query: z.string(),
+      secondQuery: z.string(),
+    }),
   ),
 });
 export type Proposal = z.infer<typeof proposalShape>;
@@ -57,6 +85,8 @@ export interface ProposedMap {
   links: RippleLink[];
   /** The web search for each link id. For the engine only. */
   queries: Map<string, string>;
+  /** Other words to search for, when the first search proves nothing. */
+  secondQueries: Map<string, string>;
 }
 
 /** The second attempt is shorter, so that a slow day still leaves time for the evidence. */
@@ -105,6 +135,7 @@ interface Link {
   to: RippleNode;
   claim: string;
   query: string;
+  secondQuery: string;
 }
 
 /** Repairs what is safe and drops the rest, so the map always obeys our rules. */
@@ -122,9 +153,15 @@ export function buildMap(proposal: Proposal, event: string): ProposedMap {
   const used = new Set([eventNode, ...links.flatMap(({ from, to }) => [from, to])]);
   const uniqueId = idMaker();
   const queries = new Map<string, string>();
-  const finished = links.map(({ from, to, claim, query }): RippleLink => {
+  const secondQueries = new Map<string, string>();
+  const finished = links.map(({ from, to, claim, query, secondQuery }): RippleLink => {
     const id = uniqueId(`l-${from.id.slice(2)}-${to.id.slice(2)}`);
-    queries.set(id, shorten(query, MAX_QUERY) || `${from.label} ${to.label}`);
+    const labels = `${from.label} ${to.label}`;
+    const first = shorten(query, MAX_QUERY) || labels;
+    // The same search again would only find the same pages.
+    const second = [shorten(secondQuery, MAX_QUERY), labels].find((text) => text && plain(text) !== plain(first));
+    queries.set(id, first);
+    if (second) secondQueries.set(id, second);
     return {
       id,
       from: from.id,
@@ -136,7 +173,7 @@ export function buildMap(proposal: Proposal, event: string): ProposedMap {
       evidence: [],
     };
   });
-  return { nodes: [...used].sort((a, b) => a.level - b.level), links: finished, queries };
+  return { nodes: [...used].sort((a, b) => a.level - b.level), links: finished, queries, secondQueries };
 }
 
 /** Finds each box by the key the model used. Boxes with the same label become one. */
@@ -162,17 +199,20 @@ function readBoxes(nodes: Proposal["nodes"], eventNode: RippleNode): Map<string,
   return byKey;
 }
 
-/** Keeps links between known boxes that go exactly one level up. Loops can't survive this. */
+/**
+ * Keeps links between known boxes that go exactly one level up, so loops can't survive. A
+ * route ends at the user's own cost, so nothing may start there.
+ */
 function readLinks(links: Proposal["links"], boxes: Map<string, RippleNode>): Link[] {
   const seen = new Set<string>();
-  return links.flatMap(({ from, to, claim, query }) => {
+  return links.flatMap(({ from, to, claim, query, secondQuery }) => {
     const start = boxes.get(from.trim());
     const end = boxes.get(to.trim());
-    if (!start || !end || end.level !== start.level + 1) return [];
+    if (!start || !end || end.level !== start.level + 1 || start.kind === "impact") return [];
     const pair = `${start.id} ${end.id}`;
     if (seen.has(pair)) return [];
     seen.add(pair);
-    return [{ from: start, to: end, claim, query }];
+    return [{ from: start, to: end, claim, query, secondQuery }];
   });
 }
 

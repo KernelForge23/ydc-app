@@ -13,7 +13,7 @@ Ripple takes a news event and a small business, and draws a map of how one could
 
 1. **Find the event.** Ripple searches for recent reports and writes a short summary. If nobody reported the event, it stops. If the news says the opposite of what you typed, it follows the news and tells you.
 2. **Propose the links.** Gemini suggests how the event could reach the things your business buys. At this point nothing counts as proven.
-3. **Look for evidence.** For each link, Ripple searches the web and opens the pages. Gemini picks quotes, and code checks that each one is on its page word for word.
+3. **Look for evidence.** For each link, Ripple searches the web and opens the pages. Gemini picks quotes, and code checks that each one is on its page word for word. If a link finds no support, Ripple searches once more in other words.
 4. **Look for the opposite.** A separate search looks for facts against every link, such as a tax cut or falling prices.
 5. **Score and label.** Code gives each link a score and one of four labels.
 6. **Suggest what to do.** You get up to three small steps for this week, based only on links that have evidence.

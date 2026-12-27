@@ -106,6 +106,20 @@ describe("retrying and stopping", () => {
     expect(await models()).toEqual([main, backup]);
   });
 
+  it("asks the backup again when it is busy and the main model is over its limit", async () => {
+    fetchMock.mockImplementationOnce(async () => fails(429)).mockImplementationOnce(async () => fails(503)).mockImplementationOnce(ok);
+    expect(await call()).toEqual({ word: "ok" });
+    expect(await models()).toEqual([main, backup, backup]);
+  });
+
+  it("does not wait for a stuck backup when the main model is over its limit", async () => {
+    fetchMock.mockImplementationOnce(async () => fails(429)).mockImplementationOnce(hangs).mockImplementationOnce(ok);
+    const started = performance.now();
+    expect(await call({ timeoutMs: 1_000 })).toEqual({ word: "ok" });
+    expect(performance.now() - started).toBeLessThan(800);
+    expect(await models()).toEqual([main, backup, backup]);
+  });
+
   it("still tries twice when the setting names the backup", async () => {
     vi.stubEnv("GEMINI_MODEL", backup);
     fetchMock.mockImplementation(async () => fails(503));
