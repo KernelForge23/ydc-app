@@ -19,7 +19,6 @@ import { FAILURE_MESSAGES, RunStatus, classifyRunFailure } from "@/components/ru
 import { SectionNav } from "@/components/section-nav";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { WhatIf } from "@/components/what-if";
 import { getAccessCode, setAccessCode } from "@/lib/client/access-code";
 import { formatSavedRunDate, triggerRunDownload } from "@/lib/client/saved-run";
 import {
@@ -116,7 +115,6 @@ export function RippleApp({
   const [accessCodeValue, setAccessCodeValue] = useState<string | null>(null);
   const [codeBoxKeptOpen, setCodeBoxKeptOpen] = useState(false);
   const [askEntries, setAskEntries] = useState<Record<string, AskEntry>>({});
-  const [calculatorSession, setCalculatorSession] = useState(0);
   const mapSectionRef = useRef<HTMLElement>(null);
   const mapWrapperRef = useRef<HTMLDivElement>(null);
   const routeHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -306,7 +304,6 @@ export function RippleApp({
   function handleStart(request: RippleRequest) {
     abortAllAsks();
     setAskEntries({});
-    setCalculatorSession((n) => n + 1);
     setIsShowingSaved(false);
     setLastRequest(request);
     setUserSelectedLinkId(null);
@@ -324,7 +321,6 @@ export function RippleApp({
     if (!lastRequest) return;
     abortAllAsks();
     setAskEntries({});
-    setCalculatorSession((n) => n + 1);
     setIsShowingSaved(false);
     setUserSelectedLinkId(null);
     setHasUserSelected(false);
@@ -339,7 +335,6 @@ export function RippleApp({
     // Cancel and clear any live run and answers so saved and live state never mix.
     abortAllAsks();
     setAskEntries({});
-    setCalculatorSession((n) => n + 1);
     reset();
     setLastRequest(null);
     setUserSelectedLinkId(linkId ?? null);
@@ -351,7 +346,6 @@ export function RippleApp({
   function handleNewEvent() {
     abortAllAsks();
     setAskEntries({});
-    setCalculatorSession((n) => n + 1);
     setIsShowingSaved(false);
     setLastRequest(null);
     setUserSelectedLinkId(null);
@@ -544,12 +538,10 @@ export function RippleApp({
   // After a failure there may be no map at all, and then the page must not promise one.
   const hasMap = effectivePhase === "running" || Boolean(activeRun?.nodes.length);
   const hasCompanies = effectivePhase === "running" || Boolean(activeRun?.companies.length);
-  const hasWhatIf = Boolean(activeRequest) && (hasMap || effectivePhase === "done");
   const sections = [
     ...(hasMap ? [{ id: "map", label: "Map" }] : []),
     ...(showActionsSection ? [{ id: "actions", label: "What to do" }] : []),
     ...(hasCompanies ? [{ id: "companies", label: "Companies" }] : []),
-    ...(hasWhatIf ? [{ id: "what-if", label: "What-if" }] : []),
   ];
 
   return (
@@ -730,12 +722,6 @@ export function RippleApp({
                   sources={activeRun?.sources ?? []}
                   isRunning={effectivePhase === "running"}
                 />
-              </div>
-            ) : null}
-
-            {activeRequest && hasWhatIf ? (
-              <div id="what-if" className="scroll-mt-36">
-                <WhatIf key={calculatorSession} initialPurchases={activeRequest.purchases} />
               </div>
             ) : null}
           </div>
