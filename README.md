@@ -7,7 +7,8 @@ A bakery owner in Pune reads that ships can't pass the Strait of Hormuz. Will co
 Ripple takes a news event and a small business, and draws a map of how one could affect the other. Every link in the map is checked against web sources. You can open the exact quote behind it, see what speaks against it, and see which links nobody could prove.
 
 **Try it:** [ydc-app.vercel.app](https://ydc-app.vercel.app). The saved example is open to everyone. Live runs and questions need an access code.
-<!-- SCREENSHOT: add ![Ripple's map of the Hormuz disruption for a bakery](public/screenshot.png) here -->
+
+![Ripple's map of the Hormuz disruption for a bakery in Pune](public/screenshot.jpg)
 
 ## How it works
 
@@ -117,7 +118,7 @@ Of the two missing quotes, one had been removed from its page, and we fixed the 
 
 - **Two runs of the same event can give different maps**, because the news and the AI's suggestions change.
 - **A real quote can still be a weak reason.** Code proves that the words are on the page. AI judges whether they fit the link, so open the source before you act.
-- **Some events give thin maps.** A test on US tariffs and Indian textiles left five of six links unproven.
+- **Some links stay unproven.** In our last test of five events, that was 5 of 26 links.
 - **Company cards don't always appear.** They came up in two of four test runs. Each one holds an exact quote.
 - **Answers to questions come from You.com** and are not checked by Ripple. An answer without sources is marked as unsourced.
 - **Ripple works best for businesses in India**, because it searches Indian sources first.
@@ -126,6 +127,6 @@ Of the two missing quotes, one had been removed from its page, and we fixed the 
 
 Next.js, React, TypeScript, Tailwind CSS, Zod and Vitest, with the You.com APIs and Google Gemini.
 
-<!-- TEAM: add "Built by ... at Hack the Flame 2.0" here -->
+Built by team **Tokens Khatam** at Hack the Flame 2.0: Aaditya Shah and Sumedh Shelgaonkar.
 
 Based on public sources. Not financial advice.
