@@ -20,7 +20,7 @@ Ripple takes a news event and a small business, and draws a map of how one could
 
 Results appear as they arrive, usually starting within five seconds.
 
-You can also ask a question about any link, see listed companies that face similar costs, and try a percentage change on your own costs. That calculator uses only your numbers and is not a forecast.
+You can also ask a question about any link, and see listed companies that face similar costs.
 
 ## What each You.com API does
 

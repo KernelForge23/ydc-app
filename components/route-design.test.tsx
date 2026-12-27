@@ -121,7 +121,7 @@ describe("the results page", () => {
     expect(document.activeElement?.textContent).toContain(saved.request.event);
     const menu = within(screen.getByRole("navigation", { name: "On this page" }));
     const targets = menu.getAllByRole("link").map((link) => link.getAttribute("href")!);
-    expect(targets).toEqual(["#map", "#actions", "#companies", "#what-if"]);
+    expect(targets).toEqual(["#map", "#actions", "#companies"]);
     for (const target of targets) expect(document.querySelector(target)).not.toBeNull();
   });
 
